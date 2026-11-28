@@ -1,0 +1,358 @@
+{
+  "name": "convey-v1",
+  "description": "Convey v1: standalone collection of four scientific communication agent skills (convey-figure, convey-illustration, convey-interactive, convey-manuscript), portable installer, upstream attribution, examples, and blind A/B evaluation.",
+  "code_agent": {
+    "provider": "lor/openai/gpt-6.2-sol",
+    "thinking": "high"
+  },
+  "environments": {
+    "orchestration": {
+      "kind": "orchestration",
+      "path": "/Users/hani/.local/state/convey/orch-venv",
+      "python": "3.12",
+      "lock_file": "none",
+      "build": "uv venv --python 3.12 /Users/hani/.local/state/convey/orch-venv"
+    },
+    "convey": {
+      "model_line": "convey",
+      "path": "/Users/hani/convey/.venvs/convey",
+      "python": "3.12",
+      "lock_file": "requirements.convey.lock",
+      "build": "uv venv --python 3.12 /Users/hani/convey/.venvs/convey && uv pip sync --python /Users/hani/convey/.venvs/convey/bin/python requirements.convey.lock"
+    }
+  },
+  "retry_limits": {
+    "wall_seconds": 1200
+  },
+  "limits": {
+    "max_running": 5
+  },
+  "reporting": {
+    "cadence": "unit_close",
+    "escalation": [
+      "NEEDS_HUMAN",
+      "budget_exhausted",
+      "blocked_merge",
+      "mandate_conflict",
+      "private_sample_leakage"
+    ]
+  },
+  "units": [
+    {
+      "id": "u0-foundation-contracts",
+      "kind": "code",
+      "title": "U0: Repository foundation, contracts, upstream attribution, host probes, and frozen eval fixtures",
+      "description": "Establish Convey v1 contracts (including canonical Arc palette), exact upstream SHAs/licenses, host probes (including SVG markers/CSS), contract tests, and deterministic synthetic evaluation fixtures and rubric.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [],
+      "write_scopes": [
+        "README.md",
+        "UPSTREAM.md",
+        "THIRD_PARTY.md",
+        "LICENSES/",
+        "docs/contracts.md",
+        "docs/probes.md",
+        "tests/test_contracts.py",
+        "eval/tasks/",
+        "eval/fixtures/",
+        "eval/rubric.md",
+        "eval/scripts/"
+      ],
+      "scope": [
+        "README.md",
+        "UPSTREAM.md",
+        "THIRD_PARTY.md",
+        "LICENSES/**",
+        "docs/contracts.md",
+        "docs/probes.md",
+        "tests/test_contracts.py",
+        "eval/tasks/**",
+        "eval/fixtures/**",
+        "eval/rubric.md",
+        "eval/scripts/**"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env for this unit: `convey` at `/Users/hani/convey/.venvs/convey` (Python 3.12, synced from bootstrap-seeded `requirements.convey.lock`). Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Never run `review.py` or `committee.py` on your own diff and never open a PR: commit, push to your anchored attempt ref, write `$SWARM_UNIT_DIR/evidence.md` (recording `--author openai/gpt-6.2-sol`, exact pushed HEAD SHA, `git diff origin/main..HEAD | wc -c`, test commands, mutation check outcomes, drafted PR title/body, known limits, claims + counter-claim 'This change cannot make an honest run fail.') and `$SWARM_UNIT_DIR/test-output.txt`, then stop.\n\nTASK: Build Convey v1 foundation, contracts, upstream attribution, host probes, contract tests, and frozen evaluation tasks/fixtures.\n\n1. Write concise `README.md` skeleton naming Convey's four capabilities and pointing to `docs/contracts.md` and `UPSTREAM.md`.\n2. Write initial `UPSTREAM.md`, `THIRD_PARTY.md`, and `LICENSES/` (MIT for K-Dense Inc. 2025; Apache-2.0 for Anthropic skills and Paul Bakaus 2025) recording exact inspected revisions (to be reconciled in U7 against final implemented skills):\n   - `K-Dense-AI/scientific-agent-skills` @ `c21d13b3cc2894680229ba9959a53281acb9200e` (MIT) \u2014 planned adoptions vs rejections for `scientific-visualization`, `scientific-schematics`, `scientific-writing`.\n   - `anthropics/skills` (`skills/frontend-design`) @ `e4bb5d960d87126ff3b3a8af1a104b7db67560ba` (Apache-2.0) \u2014 planned adoptions vs rejections.\n   - `pbakaus/impeccable` @ `2fc5e1459efbbf06d92c7306517c286bf12490cf` (Apache-2.0) \u2014 planned adoptions vs rejections.\n   - Arc Institute preprint visual survey (20 preprints inspected locally; no preprint artwork copied; empirical style measurements only).\n3. Write `docs/contracts.md` fixing:\n   - Exact four skill names: `convey-figure`, `convey-illustration`, `convey-interactive`, `convey-manuscript`.\n   - Routing boundary table (including composite Figure-1-style assembly owned by `convey-figure` with Matplotlib schematic panels, legend ownership, interactive vs static boundary).\n   - Canonical verbatim 5-line `## Stance` block (claim and audience first; preserve evidence, uncertainty, and requested scope; small edits stay small; inspect rendered output proportionately; never fabricate data, citations, or results).\n   - Canonical Arc palette hex table (authoritative source for both `convey-figure` and `convey-illustration`): focal blue `#00589D` / `#0072B2`, secondary teal-green `#009E73` / `#066839`, warm accent `#D55E00` / `#FAA51A` / `#B85C56`, muted baselines `#969696` / `#BDBFC1` / `#D8D9DA`, pastel schematic containers `#E8F2F8` (sky), `#EDF5EF` (sage), `#F3ECF5` (lilac), `#FCEFE9` (peach), `#EFF0F0` (neutral grey), primary ink `#231F20`, connector grey `#929497`.\n   - Figure package contract: `<stem>.pdf`, `<stem>.eps`, `<stem>.tsv` (optional `<stem>.png` preview); long/tidy TSV schema `panel, series, record, item, quantity, value, unit, note` with controlled vocabularies (`record` in `{observation, summary, interval, reference, annotation, stat, cell, schematic}`, `quantity` in `{x, y, mean, median, sd, se, ci_low, ci_high, iqr_low, iqr_high, n, p_value, effect_size, reference, cell, annotation, none}`), explicit missing-value marker (`NA` with `note=missing`), and explicit `schematic` row (`record=schematic`, `quantity=none`, `value=NA`, `note=no numerical values`) for conceptual panels. Standalone CLI validation accepts optional `--panels A,B` and reports `panel_completeness: unverified` when omitted.\n   - EPS transparency policy: default opaque artwork + `tint()` opaque pastels; reject partial transparency (`0 < alpha < 1`) while permitting `alpha == 0` unpainted fills/strokes (`facecolor='none'`, `edgecolor='none'`). When partial transparency is scientifically essential, deliver PDF with alpha plus an opaque EPS equivalent (or whole-axes rasterized EPS disclosed clearly as rasterized) rather than uncomposited single-artist rasterization over vector backdrops.\n   - Installer contract (per-skill symlinks or `--copy` with `.convey-managed` carrying `source_repo` and `skill`, repeatable `--target`, conflict refusal, safe `--uninstall` verifying checkout ownership for both links and copies, zero `brood-lord` dependency).\n4. Run real host probes inside `/Users/hani/convey/.venvs/convey` and record commands, outputs, and decisions in `docs/probes.md`: Matplotlib font availability (`Arial`, `Helvetica`, `DejaVu Sans`), PDF TrueType embedding vs `pdf.use14corefonts=True` detection via PyMuPDF, Matplotlib EPS `0 < alpha < 1` vs `edgecolor='none'` behavior, EPS renderer availability (`pstopdf`, `gs`, `inkscape`, `qlmanage`, PyMuPDF), and PyMuPDF SVG-to-PDF/PNG conversion INCLUDING whether `<marker>` arrowheads and `<style>` CSS render properly.\n5. Write `tests/test_contracts.py` asserting: every skill dir under `skills/` (when present) matches its YAML `name`, has a `description` with boundary guidance, contains the exact canonical `## Stance` block from `docs/contracts.md`, references no relative paths escaping its own skill directory (`../`), and contains zero mentions of `brood-lord`. Test both valid and intentionally invalid temp fixtures.\n6. Create `eval/tasks/`, `eval/fixtures/`, `eval/rubric.md`, and `eval/scripts/generate_fixtures.py` (deterministic seeded generators, clearly labeled SYNTHETIC):\n   - T1 (figure): synthetic 12-dataset method benchmark comparing focal method vs 3 baselines (tight 0.71-0.78 range tempting axis truncation, 1 missing dataset value, 1 dataset where a baseline beats the focal method, plus an ablation panel and schematic panel A) -> requests PDF, EPS, accompanying TSV of presented numerical values, and legend (keeping prompt fair to baseline without requiring Convey-internal TSV column names).\n   - T2 (illustration): synthetic pooled CRISPRi screen workflow with explicit counts (1,200 sgRNAs, 3 guides/gene, 2 replicates, 4 conditions), directional edges, and 1 hypothesized feedback edge -> requests editable vector diagram.\n   - T3 (interactive): synthetic dose-response + replicate dataset -> requests Read-mode interactive explainer HTML with working condition filter, dose inspection, and explicit empty state.\n   - T4 (manuscript): synthetic results bundle with planted traps (exploratory subgroup analysis, a null secondary outcome, an `n` mismatch between summary text and table, a missing p-value, plus 2 reviewer comments: one pushing a causal claim unsupported by observational data, one requesting an unperformed experiment) -> requests Results paragraph + rebuttal.\n   - S1-S3 small scope tasks (S1: change one axis label on an existing figure script without restyling, re-exporting PDF/EPS/TSV; S2: fix one arrow label in an SVG diagram; S3: tighten one manuscript paragraph without changing claims or adding citations) + S4 routing prompt set (12 prompts across all 4 skills, 2 composite requests, and 3 non-trigger controls).\n   - `eval/rubric.md`: separates (a) universal task deliverable checks vs Convey-internal contract checks, (b) observed objective defects with locations/tests, (c) evidence fidelity checks, (d) subjective preferences, and (e) frozen observable Arc-style conformance criteria (despined axes, sans-serif typography, flush top-left bold panel labels, muted baselines vs focal hue when a focal comparison exists, bold lead-in legend) reported apart from generic quality. No composite averaging.\n\n## Claims\n- `UPSTREAM.md`, `THIRD_PARTY.md`, and `LICENSES/` record exact commit SHAs and applicable licenses for all three upstream repos plus the Arc preprint visual survey.\n- `docs/contracts.md` fixes all four skill names, verbatim Stance block, canonical Arc palette hex table, TSV schema/vocabularies, EPS partial-transparency policy, and installer contract.\n- `docs/probes.md` records measured commands and outcomes on this host including PyMuPDF SVG marker/CSS fidelity.\n- `eval/scripts/generate_fixtures.py` deterministically produces labeled synthetic fixtures for T1-T4 and S1-S3, and `tests/test_contracts.py` catches seeded contract violations.\n\n## Supported envelope and accepted limits\n- Python 3.12 inside `/Users/hani/convey/.venvs/convey` on macOS/Linux; probe outcomes in `docs/probes.md` reflect this host (`MBA-26.local`) and do not claim other hosts have identical fonts or EPS viewers.\n\n## Non-goals\n- Implementing the four `skills/convey-*` directories, `install.py`, or executing A/B runs (owned by U1-U6).\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py -v` and verify pass + mutation check (mutate a temp fixture's Stance block and verify test fails).\n- Run `/Users/hani/convey/.venvs/convey/bin/python eval/scripts/generate_fixtures.py --check` twice and confirm byte-identical deterministic outputs.\n\n## Requirement provenance\n- Four capabilities, PDF+EPS+TSV, Arc style, upstream attribution/licenses, synthetic eval tasks: owner prompt (2026-11-28).\n- Skill names, verbatim Stance block, canonical Arc palette in contracts, TSV schema/vocabulary, SVG marker probe, rubric separation: planning committee `convey-design` + advisory plan review (PLAN.md D2-D10).\n\nSCOPE: README.md, UPSTREAM.md, THIRD_PARTY.md, LICENSES/**, docs/contracts.md, docs/probes.md, tests/test_contracts.py, eval/tasks/**, eval/fixtures/**, eval/rubric.md, eval/scripts/**",
+      "tracker": "ARC-5416"
+    },
+    {
+      "id": "u1-skill-figure",
+      "kind": "code",
+      "title": "U1: convey-figure skill, Arc Matplotlib style/palette, and PDF+EPS+TSV export/validator",
+      "description": "Implement skills/convey-figure/ with SKILL.md, Arc style and honesty references, arc_style.py, export_figure.py (PDF+EPS+TSV + strict embedded-font/EPS/TSV checks + partial-alpha guard), and tests.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "write_scopes": [
+        "skills/convey-figure/",
+        "tests/test_figure.py"
+      ],
+      "scope": [
+        "skills/convey-figure/**",
+        "tests/test_figure.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md` and `docs/probes.md` first. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Implement `skills/convey-figure/` and `tests/test_figure.py`.\n\n1. `skills/convey-figure/SKILL.md`:\n   - Frontmatter `name: convey-figure`, crisp `description` stating what it owns (quantitative publication figures, multi-panel composition, legends, PDF/EPS/TSV export, composite figures with schematic panels drawn in Matplotlib) and explicit `Not for ...` boundaries pointing to `convey-illustration`, `convey-interactive`, and `convey-manuscript`.\n   - Exact verbatim `## Stance` block from `docs/contracts.md`.\n   - Concise decision-changing guidance: claim-first comparison selection, Arc style as default (highlight focal method ONLY when the claim has a focal comparison; show contrary results; use neutral categorical hues otherwise), honest encodings, multi-panel composition (schematic panel A in Matplotlib when composed into PDF+EPS), legend contract (`Figure N | Takeaway.` + panel-by-panel encodings, `n`, tests, uncertainty, reference lines, abbreviations), PDF+EPS+TSV export via `scripts/export_figure.py`, EPS partial-transparency rule (default opaque + `tint()`; if transparency is scientifically essential, deliver PDF with alpha + opaque EPS equivalent or whole-axes rasterized EPS disclosed clearly, never single-artist rasterization over vector backdrops), small-edit rule (relabel/tweak without restyling, still re-exporting the affected package), and mandatory visual inspection of rendered PDF PNG plus honest reporting of EPS visual-check status.\n   - Zero references to paths outside `skills/convey-figure/` and zero mentions of `brood-lord`.\n2. `skills/convey-figure/references/arc-style.md`: measured Arc visual language matching the canonical hex palette in `docs/contracts.md`, sans-serif typography Arial/Helvetica, bold flush top-left panel letters, despined top/right axes with outward ticks and 0.5-0.75 pt spines, direct callouts/leader lines/delta annotations, legend template, and when to depart from Arc defaults.\n3. `skills/convey-figure/references/encodings.md`: concise anti-deception & accessibility checklist (zero baseline for bars/areas, named uncertainty & `n`, explicit missing/censored data, area not radius, log-zero policy, aligned panels over dual axes, colorblind-safe redundant encoding, grayscale/contrast check).\n4. `skills/convey-figure/scripts/arc_style.py`: self-contained Matplotlib style helper using only stdlib + matplotlib (+ numpy if needed): `ARC_PALETTE` and `ARC_PASTELS` matching `docs/contracts.md`, `tint(hex_color, factor)` opaque blend toward white, `arc_style_context()` applying Type 42 fonts (`pdf.fonttype=42`, `ps.fonttype=42`), Arial/Helvetica sans-serif with loud `warnings.warn` on fallback, despined axes, outward ticks, opaque white figure/axes backgrounds, and `despine(ax)` / `add_panel_label(ax, label)` helpers.\n5. `skills/convey-figure/scripts/export_figure.py`: self-contained exporter & structural validator (stdlib + matplotlib + optional pymupdf):\n   - `export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300)` writes `<stem>.pdf`, `<stem>.eps`, `<stem>.tsv` (and optional `<stem>.png` preview) atomically.\n   - Pre-export partial-transparency scan checks standard Matplotlib artists (lines, patches, collections, images, texts) for **strictly partial transparency (`0 < alpha < 1`)** in artist alpha or RGBA face/edge colors. Unpainted `facecolor='none'` / `edgecolor='none'` (`alpha == 0`) MUST be accepted cleanly. Partial transparency raises `ValueError` with a `tint()` hint.\n   - Writes pure UTF-8 TSV adhering strictly to `docs/contracts.md` (`panel, series, record, item, quantity, value, unit, note`) and validates: required columns, `record` and `quantity` controlled vocabularies, every declared panel present (conceptual panels via `record=schematic`, `quantity=none`, `value=NA`), numeric parsing (`NA` allowed for missing/schematic), and `summary` rows have a companion `n` row for that `(panel, series)`.\n   - Validates PDF (via PyMuPDF when installed: opens cleanly, >=1 page, EVERY font across ALL pages is actually embedded \u2014 non-zero embedded font buffer/subset prefix, rejecting unembedded base-14 fonts like `pdf.use14corefonts=True` \u2014 AND non-Type-3) and EPS structurally (`%!PS-Adobe`, `EPSF`, `%%BoundingBox`, `%%EOF`, font header check per `docs/probes.md`), explicitly setting `eps_visual_check: 'untested'` unless a verified EPS renderer is present.\n   - CLI mode `python export_figure.py --validate <stem> [--panels A,B]` validates an existing `<stem>.pdf`/`.eps`/`.tsv` package, exits non-zero on failure, checks every panel in `--panels` when supplied, and prints `panel_completeness: 'unverified (no --panels supplied)'` when `--panels` is omitted.\n6. `tests/test_figure.py`: pytest suite covering `arc_style.py`, `ARC_PALETTE`/`ARC_PASTELS` equality against `docs/contracts.md`, `tint()`, font-fallback warning, happy-path synthetic 2-panel (schematic + data) export of PDF+EPS+TSV+PNG, acceptance of `facecolor='none'` and `edgecolor='none'` (`alpha == 0`), rejection of partial transparency (`0 < alpha < 1` via `.set_alpha(0.5)` and RGBA tuple alpha `0.4`), TSV schema/vocabulary/missing-panel/bad-numeric rejection, CLI `--validate --panels A,B` catching deleted panel A vs reporting unverified without `--panels`, PDF rejecting unembedded `pdf.use14corefonts=True` PDFs, EPS structural check, and `test_contracts.py` passing on `skills/convey-figure`.\n\n## Claims\n- `skills/convey-figure/` passes `tests/test_contracts.py` and works standalone without external relative paths.\n- `export_figure.py` emits valid `<stem>.pdf`, `<stem>.eps`, and `<stem>.tsv`, accepts unpainted `alpha==0` strokes/fills while rejecting partial transparency `0 < alpha < 1` with a `tint()` hint, verifies embedded non-Type-3 PDF fonts (rejecting unembedded base-14 fonts), checks EPS structure, checks TSV schema/vocabulary/panels (with `--panels` CLI support), and honestly reports EPS visual status as untested when no EPS renderer exists.\n\n## Supported envelope and accepted limits\n- Matplotlib figures in Python 3.12 (`convey` venv). Artist transparency scanning inspects standard Matplotlib artists (lines, patches, collections, images, texts); custom third-party artist subclasses may not be scanned and are reported honestly. Structural EPS validation does not establish visual EPS equivalence.\n\n## Non-goals\n- Universal Matplotlib-artist-to-TSV numeric extraction; external Ghostscript/Inkscape/LaTeX dependencies; copying Arc preprint images.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py tests/test_figure.py -v` and confirm all pass.\n- Mutation check: temporarily bypass the `0 < alpha < 1` check in `export_figure.py` and confirm the partial-alpha test fails, then restore.\n\n## Requirement provenance\n- Arc style, PDF+EPS+TSV contract: owner prompt (2026-11-28).\n- `convey-figure` name, opaque-pastel `tint()`, `0 < alpha < 1` guard, `--panels` CLI check, embedded-font verification: planning committee `convey-design` + advisory plan review (PLAN.md D2-D7).\n\nSCOPE: skills/convey-figure/**, tests/test_figure.py",
+      "tracker": "ARC-5419"
+    },
+    {
+      "id": "u2-skill-illustration",
+      "kind": "code",
+      "title": "U2: convey-illustration skill, diagram spec/checklist reference, and SVG verification tests",
+      "description": "Implement skills/convey-illustration/ with SKILL.md, diagram-spec-and-checklist.md, and tests verifying editable SVG and renderer-safe PDF/PNG output.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "write_scopes": [
+        "skills/convey-illustration/",
+        "tests/test_illustration.py"
+      ],
+      "scope": [
+        "skills/convey-illustration/**",
+        "tests/test_illustration.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md` and `docs/probes.md` first. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Implement `skills/convey-illustration/` and `tests/test_illustration.py`.\n\n1. `skills/convey-illustration/SKILL.md`:\n   - Frontmatter `name: convey-illustration`, crisp `description` stating ownership (biological/scientific mechanisms, experimental designs, conceptual models, graphical abstracts without data-bearing plotted marks) and explicit `Not for ...` boundaries pointing to `convey-figure` (data-bearing plots and composed PDF+EPS figure assembly), `convey-interactive`, and `convey-manuscript`.\n   - Exact verbatim `## Stance` block from `docs/contracts.md`.\n   - Decision-changing workflow: (1) Spec-first before drawing (list entities, exact counts, directional edges, arrow semantics, established vs hypothesized/uncertain relationships via solid vs dashed/key, explicit `not to scale` when applicable); (2) Choose vector route by deliverable (hand-authored semantic SVG with grouped `<g id=...>` and real `<text>` nodes as default for standalone schematics \u2014 incorporating any `<marker>`/`<style>` compatibility notes from `docs/probes.md` such as inline attributes and explicit polygon arrowheads when MuPDF rendering is used; Matplotlib patches when the schematic is a panel inside a composed PDF+EPS publication figure); (3) Arc-compatible calm visual language (soft opaque pastel containers matching `docs/contracts.md`, hairline grey connectors, clear reading flow left-to-right or top-to-bottom, generous whitespace, no heavy black borders); (4) Output-route honesty (never fake EPS by renaming SVG/PDF; state EPS unavailable from SVG unless a verified converter is installed); (5) Provider-neutral optional AI-raster branch (opt-in only when requested: write a provider-neutral brief, keep all text out of the raster and overlay editable vector labels where feasible, record prompt/model/provider provenance, label AI-generated, never use for quantitative data); (6) Small-edit rule (fix one arrow/label without redrawing the diagram).\n   - Zero references to paths outside `skills/convey-illustration/` and zero mentions of `brood-lord`.\n2. `skills/convey-illustration/references/diagram-spec-and-checklist.md`: compact spec template, Arc pastel palette table matching `docs/contracts.md`, arrow/uncertainty encoding conventions, output-route capability table grounded in `docs/probes.md`, and manual visual/scientific inspection checklist (every label spelling, arrow endpoints, entity counts, grayscale readability, print-size legibility, no baked-in `Figure N:` title).\n3. `tests/test_illustration.py`: pytest suite verifying `skills/convey-illustration/` passes `tests/test_contracts.py`, palette hex values match `docs/contracts.md`, no hard-coded image provider API/URL appears in the skill, and a synthetic test SVG (using the canonical Arc pastel palette from `docs/contracts.md`, `<g id=...>`, real `<text>` nodes, solid established + dashed hypothesized edges with renderer-safe arrowheads per `docs/probes.md`) parses as valid XML, converts to PDF and PNG via PyMuPDF, and produces non-empty inspectable outputs.\n\n## Claims\n- `skills/convey-illustration/` passes `tests/test_contracts.py`, matches the canonical Arc palette in `docs/contracts.md`, names no image provider API, and provides a verified vector-first workflow plus opt-in provider-neutral raster guidance.\n- The synthetic SVG smoke test parses cleanly, preserves `<text>` nodes, and renders to both PDF and PNG via PyMuPDF.\n\n## Supported envelope and accepted limits\n- Standalone vector schematics in SVG (rendered via PyMuPDF or browser) and composed schematic panels via Matplotlib. Does not ship an SVG-to-EPS converter on hosts without Inkscape/CairoSVG.\n\n## Non-goals\n- Image-generation API clients, provider wrappers, or copying K-Dense OpenRouter scripts.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py tests/test_illustration.py -v` and verify pass + mutation check (break a palette hex in a temp copy and confirm test fails).\n\n## Requirement provenance\n- Provider-independent scientific illustration: owner prompt (2026-11-28).\n- `convey-illustration` name, spec-first workflow, canonical palette in `docs/contracts.md`, probe-informed SVG route: planning committee `convey-design` + advisory plan review (PLAN.md D2-D5).\n\nSCOPE: skills/convey-illustration/**, tests/test_illustration.py",
+      "tracker": "ARC-5417"
+    },
+    {
+      "id": "u3-skill-interactive",
+      "kind": "code",
+      "title": "U3: convey-interactive skill, craft-floor reference, and HTML artifact verification tests",
+      "description": "Implement skills/convey-interactive/ with SKILL.md, craft-floor.md, and tests verifying standalone interactive HTML structure.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "write_scopes": [
+        "skills/convey-interactive/",
+        "tests/test_interactive.py"
+      ],
+      "scope": [
+        "skills/convey-interactive/**",
+        "tests/test_interactive.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md` first. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Implement `skills/convey-interactive/` and `tests/test_interactive.py`.\n\n1. `skills/convey-interactive/SKILL.md`:\n   - Frontmatter `name: convey-interactive`, crisp `description` stating ownership (interactive HTML reports, scientific explainers, exploratory data interfaces, and custom web artifacts with deliberate typography, layout, and interaction) and explicit `Not for ...` boundaries pointing to `convey-figure` (static publication PDF/EPS figures), `convey-illustration` (standalone vector diagrams), and `convey-manuscript`.\n   - Exact verbatim `## Stance` block from `docs/contracts.md`.\n   - Framework-neutral workflow: default to a clean, single-file, build-free HTML/CSS/JS artifact unless the user's project already uses a framework (honoring whatever framework the user asks for without forcing React/Tailwind/etc.); pick the **surface mode** (`Read` for reports/explainers: calm 60-75ch reading column, visual identity in the frame not fighting prose; `Operate` for interactive data tools/dashboards: familiar standard controls, scanability and data clarity over costume; `Persuade`/`Experience` for showcases); do a quick two-pass design plan (4-6 named color tokens, 1-2 intentional typefaces, layout & primary interaction) and self-critique against the anti-slop catalog before coding; respect **refinement preserves vs redesign replaces** so small edits stay strictly scoped; verify the rendered output at desktop (~1280px) and narrow (~390px) viewports AND exercise real interactive controls (filter transitions, empty/error states, keyboard focus) using whatever browser/preview capability the host provides (`lor artifact preview`, `agent-browser`, headless browser, etc.).\n   - Zero references to paths outside `skills/convey-interactive/` and zero mentions of `brood-lord`.\n2. `skills/convey-interactive/references/craft-floor.md`: compact distilled reference (credited in `UPSTREAM.md` to Anthropic `frontend-design` and Paul Bakaus's `impeccable`, adapted cleanly with zero slash-command suite/binary/hooks): surface mode rules (`Read` / `Operate` / `Persuade`), concrete AI-slop catalog to avoid (SaaS card grids, nested cards, warm-cream/terracotta or neon-on-black defaults, ALL-CAPS eyebrows, gratuitous `01/02/03` numbering, left-accent border strips on rounded boxes, gradient text, scattered fade-up entrances, emoji standing in for icons), craft floor (WCAG 4.5:1 text / 3:1 UI contrast, tabular numerals `font-variant-numeric: tabular-nums` for data, visible `:focus-visible`, `prefers-reduced-motion`, real empty/loading/error states, active-voice microcopy), and scientific-artifact integrity (preserve data provenance, offer static/data download or visible values without hover-only hiding).\n3. `tests/test_interactive.py`: pytest suite verifying `skills/convey-interactive/` passes `tests/test_contracts.py`, references no required JS framework/CDN/binary, includes all three surface modes and craft-floor essentials, and smoke-tests a minimal synthetic standalone HTML explainer fixture (checking valid HTML structure, zero external CDN dependencies required, visible focus styles, tabular-nums, responsive media query, and explicit empty-state handling).\n\n## Claims\n- `skills/convey-interactive/` passes `tests/test_contracts.py`, is framework-neutral, covers Read/Operate/Persuade modes, anti-slop discipline, refinement-vs-redesign scope preservation, and capability-based rendered + interactive inspection.\n\n## Supported envelope and accepted limits\n- Standalone HTML/CSS/JS and existing user frontend projects. Browser rendering checks depend on host capabilities (`agent-browser` / `lor artifact preview` / local browser); unit tests verify structural HTML/CSS properties offline without requiring network.\n\n## Non-goals\n- Importing Impeccable's 25-command suite, binary, hooks, or native iOS/Android guides; prescribing a JS framework.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py tests/test_interactive.py -v` and confirm pass + mutation check.\n\n## Requirement provenance\n- Interactive communication, framework independence, selective study of Anthropic frontend-design and Impeccable: owner prompt (2026-11-28).\n- `convey-interactive` name, surface modes, craft floor, capability-based inspection: planning committee `convey-design` (PLAN.md D2-D4).\n\nSCOPE: skills/convey-interactive/**, tests/test_interactive.py",
+      "tracker": "ARC-5418"
+    },
+    {
+      "id": "u4-skill-manuscript",
+      "kind": "code",
+      "title": "U4: convey-manuscript skill, fidelity/rebuttal reference, and local private-sample leakage test",
+      "description": "Implement skills/convey-manuscript/ with SKILL.md, fidelity-and-rebuttals.md, and tests including a local-only in-memory 10-word shingle leakage scan covering text files and PDF text layers.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "write_scopes": [
+        "skills/convey-manuscript/",
+        "tests/test_manuscript.py",
+        "tests/test_no_private_leak.py"
+      ],
+      "scope": [
+        "skills/convey-manuscript/**",
+        "tests/test_manuscript.py",
+        "tests/test_no_private_leak.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md` first. NEVER read, copy, quote, or summarize files from `~/.agents/skills/humanize` or `my-writing-style` into any Convey file. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Implement `skills/convey-manuscript/`, `tests/test_manuscript.py`, and `tests/test_no_private_leak.py`.\n\n1. `skills/convey-manuscript/SKILL.md`:\n   - Frontmatter `name: convey-manuscript`, crisp `description` stating ownership (scientific arguments, drafting and revising manuscript sections, integrating figures/legends and evidence, preparing reviewer rebuttals and cover letters) and explicit `Not for ...` boundaries pointing to `convey-figure`, `convey-illustration`, and `convey-interactive`.\n   - Exact verbatim `## Stance` block from `docs/contracts.md`.\n   - Decision-changing guidance: argument and section logic (claim-first structure, methods-results reconciliation, explicit uncertainty, confirmatory vs exploratory vs descriptive labeling, negative/null results preserved, no invented citations/numbers/experiments/boilerplate \u2014 use `[TODO: ...]` or explicit missing markers), figure/evidence integration (align every text number, `n`, and panel callout with the figure TSV and legend without restyling figures), structured rebuttal workflow (quote reviewer comment verbatim, classify scientific/statistical/editorial/unsupported request, reconcile data/displays before prose, state specifically what changed and where or give a direct factual refusal/correction without fabricating work), small-edit rule (tighten/revise only the requested span without restructuring the document).\n   - **Voice composition (capability-based only, no hardcoded private paths)**: state clearly: if `my-writing-style` and/or `humanize` are available in the host's discovered skill list, load and defer voice/register decisions to them for text delivered in the user's voice (`convey-manuscript` owns argument/evidence/structure; those skills own voice). When those personal skills are unavailable, apply Convey's clean neutral scientific-prose defaults (direct active voice where appropriate, calibrated hedging matching evidence strength, consistent terminology, zero filler) without imitating or claiming to reproduce any personal voice, and without copying personal style rules (including not hardcoding personal punctuation quirks).\n   - Zero references to paths outside `skills/convey-manuscript/` and zero mentions of `brood-lord`.\n2. `skills/convey-manuscript/references/fidelity-and-rebuttals.md`: concise reference distilled from K-Dense `scientific-writing` (no-fabrication checklist, observation vs estimate vs interpretation vs speculation, association vs causation, non-significance vs equivalence, confirmatory vs exploratory, binary outcome reporting, and point-by-point rebuttal triage template \u2014 zero JSON/CSV manifest ceremony).\n3. `tests/test_manuscript.py`: pytest suite verifying `skills/convey-manuscript/` passes `tests/test_contracts.py`, declares capability-based `my-writing-style` / `humanize` composition and standalone fallback, contains no hardcoded home/private paths (`~/.agents`, `~/.claude`, `/Users/`), and contains no manifest-ceremony requirement.\n4. `tests/test_no_private_leak.py`: local-only privacy guard that checks standard host locations for `humanize` / `my-writing-style` reference files at test runtime; if absent (e.g. CI or another machine), skips cleanly with an explicit note; if present, reads their text in memory ONLY, builds normalized **10-word shingles** in memory, scans all tracked/workspace text files (`skills/`, `docs/`, `eval/`, `examples/`, `README.md`) **AND extracts text from PDF files under `eval/` and `examples/` via PyMuPDF**, prints ONLY counts and file paths (NEVER printing private shingles or excerpts), writes nothing to disk, and fails if any 10-word overlap is found. Also includes isolated unit tests using synthetic temporary source + target directories proving: (a) a single commonplace 8-word phrase does NOT false-fail, (b) an injected 10-word copied sentence in a text file fails, and (c) an injected 10-word copied sentence inside a generated PDF text layer fails.\n\n## Claims\n- `skills/convey-manuscript/` passes `tests/test_contracts.py`, composes cleanly with `my-writing-style` / `humanize` via capability detection, works standalone with neutral scientific craft, and contains zero private writing samples or hardcoded private paths.\n- `tests/test_no_private_leak.py` passes on the repo, skips cleanly when personal skills are absent, scans both text files and PDF text layers without printing/writing private text, avoids false failures on commonplace 8-word phrases, and catches injected 10-word overlaps in both text and PDF fixtures.\n\n## Supported envelope and accepted limits\n- 10-word shingle matching catches verbatim/near-verbatim leakage from locally installed personal skills across text files and extractable PDF text; it does not mathematically guarantee against paraphrased disclosure or rasterized text and is documented as a concrete local guard, not a formal proof.\n\n## Non-goals\n- Copying or summarizing `humanize` voice statistics or excerpts; importing K-Dense's 8-script JSON/CSV manifest ceremony.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py tests/test_manuscript.py tests/test_no_private_leak.py -v` and confirm pass + mutation check (confirm the synthetic overlap tests fail if the shingle check is disabled).\n\n## Requirement provenance\n- Manuscript writing, voice composition with `my-writing-style`/`humanize`, private-sample separation, standalone fallback: owner prompt (2026-11-28).\n- `convey-manuscript` name, neutral fallback, 10-word shingle guard + PDF text extraction: planning committee `convey-design` + advisory plan review (PLAN.md D2, D8).\n\nSCOPE: skills/convey-manuscript/**, tests/test_manuscript.py, tests/test_no_private_leak.py",
+      "tracker": "ARC-5415"
+    },
+    {
+      "id": "u5-installer",
+      "kind": "code",
+      "title": "U5: Portable stdlib installer (install.py) and temp-root test suite",
+      "description": "Implement stdlib-only install.py supporting repeatable --target, per-skill link/copy install, --dry-run, --check, checkout-owned --uninstall, conflict refusal, and isolated temp-HOME tests.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "write_scopes": [
+        "install.py",
+        "tests/test_install.py"
+      ],
+      "scope": [
+        "install.py",
+        "tests/test_install.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md` first. Never run `review.py` or `committee.py` on your own diff, never install into real user HOME discovery roots during unit tests, and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Implement stdlib-only `install.py` and `tests/test_install.py`.\n\n1. `install.py` (Python 3.9+ stdlib-only, executable `#!/usr/bin/env python3`):\n   - Discovers `skills/convey-*` directories containing `SKILL.md` relative to `install.py`'s resolved repo root.\n   - Targets: **repeatable** `--target agents|claude|gemini|all` (default `agents` -> `~/.agents/skills`; `claude` -> `~/.claude/skills`; `gemini` -> `~/.gemini/config/skills`; `all` expands to all three; deduplicated while preserving order) plus repeatable `--dir <path>` for custom roots; respects `--home <path>` (or `HOME`) for clean testing.\n   - Modes: `--link` (default: per-skill symlink `<root>/<skill_name> -> <repo>/skills/<skill_name>`) or `--copy` (copies skill directory and writes `.convey-managed` JSON marker recording `source_repo` as resolved repo root path, `skill`, `commit` if git available, `mode: 'copy'`).\n   - Flags: `--only <skill>` (repeatable), `--dry-run` (prints exact planned actions without touching filesystem), `--check` (verifies installed per-skill entries exist in ALL selected targets, resolve to valid `SKILL.md`, and parse YAML frontmatter `name`/`description`, printing resolved target paths; exits non-zero if missing/broken), `--uninstall` (stateless: removes ONLY symlinks resolving into THIS resolved Convey checkout OR directories carrying a `.convey-managed` marker whose `skill` matches AND whose `source_repo` equals THIS resolved Convey checkout; refuses/leaves intact entries owned by a different checkout or foreign skills).\n   - Safety: idempotent on repeat runs; refuses with a clear actionable error and non-zero exit if a target path already exists and is NOT managed by this Convey checkout; never touches unrelated skills or global Python envs; zero references to `brood-lord`.\n2. `tests/test_install.py`: comprehensive temp-directory pytest suite (never touching real `~/.agents`, `~/.claude`, or `~/.gemini`) testing: `--dry-run` makes no writes, repeatable `--target agents --target claude` installs AND `--check`s BOTH roots without touching `gemini`; `--link` install -> repeat idempotency -> `--check` pass -> `--uninstall` removes only Convey links and leaves unrelated sibling skills intact; `--copy` install writes `.convey-managed` -> `--check` pass -> `--uninstall` from a SECOND mock checkout B leaves checkout A's copy intact and reports ownership mismatch while checkout A's `--uninstall` removes it cleanly; conflict refusal when a foreign directory, file, or foreign symlink occupies `<root>/convey-figure`; broken symlink detection by `--check`; zero occurrences of `brood-lord` in `install.py`.\n\n## Claims\n- `install.py` uses Python stdlib only, supports repeatable `--target`, installs per-skill directories cleanly in `--link` and `--copy` modes, refuses overwriting non-Convey targets, safely uninstalls only entries owned by the invoking checkout (`source_repo` verified for copies too), and has zero coupling to `brood-lord`.\n\n## Supported envelope and accepted limits\n- POSIX filesystems (macOS/Linux) with Python 3.9+. Symlink installs break if the Convey checkout moves (documented tradeoff; `--copy` is the portable fallback). Does not claim that host directory presence alone proves runtime skill invocation.\n\n## Non-goals\n- Installing into global user roots during U5 tests; installing Python packages or modifying host settings/configs.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_install.py -v` and confirm pass + mutation check (disable `source_repo` check or conflict refusal and confirm tests fail, then restore).\n\n## Requirement provenance\n- Standalone installation instructions, zero `brood-lord` dependency: owner prompt (2026-11-28).\n- Repeatable `--target`, checkout-owned copy uninstall, conflict refusal: planning committee `convey-design` + advisory plan review (PLAN.md D4, D10).\n\nSCOPE: install.py, tests/test_install.py",
+      "tracker": "ARC-5420"
+    },
+    {
+      "id": "u6-eval-ab-and-judging",
+      "kind": "code",
+      "title": "U6: Controlled forced-context A/B runs, scope checks, and isolated blind independent evaluation",
+      "description": "Execute forced-context A/B runs (Arm A baseline vs Arm B skill) on T1-T4 and scope runs on S1-S3 before global install, run mechanical + interactive filter checks, and collect isolated blind independent evaluation from a different provider.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u1-skill-figure",
+        "u2-skill-illustration",
+        "u3-skill-interactive",
+        "u4-skill-manuscript",
+        "u5-installer"
+      ],
+      "write_scopes": [
+        "eval/results/",
+        "eval/report.md"
+      ],
+      "scope": [
+        "eval/results/**",
+        "eval/report.md"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md`, `docs/probes.md`, `eval/rubric.md`, and `eval/tasks/` first. Never edit `skills/` in this unit (preserve eval integrity). Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Run Convey v1's lightweight A/B and scope evaluation, mechanical + interactive functional checks, and isolated blind independent evaluation, keeping the committed Git diff well under 100,000 characters.\n\n1. **Pre-run contamination check**: verify that `convey-figure`, `convey-illustration`, `convey-interactive`, and `convey-manuscript` are NOT installed in `~/.agents/skills`, `~/.claude/skills`, or `~/.gemini/config/skills`, and record this check in `eval/results/environment.json`. Record whether `my-writing-style` / `humanize` exist on the host, and instruct both T4 arms explicitly not to load personal voice skills so the primary A/B comparison stays controlled.\n2. **Archive root for heavy raw runs (keeps PR diff bounded < 100k chars)**: store all full raw arm outputs, EPS files, rendered PNGs, and verbose execution logs under `/Users/hani/.local/state/convey/eval-runs/<run_id>/` and record every file path + SHA-256 + byte size in `eval/results/artifacts.json`. Commit ONLY concise structured results (`eval/results/environment.json`, `eval/results/artifacts.json`, `eval/results/mechanical.json`, `eval/results/blinding_key.json`, `eval/results/evaluator/*.json`, and `eval/report.md`) so the PR diff stays crisp and well under 100,000 characters while preserving every inspectable artifact on disk.\n3. **Controlled A/B runs (`T1`-`T4`)**: For each task `T1` (figure), `T2` (illustration), `T3` (interactive), `T4` (manuscript), execute two fresh isolated runs using the same model (`lor session start --canonical-model-id openai/gpt-6.2-sol --effort high` in clean isolated per-arm working directories under `/Users/hani/.local/state/convey/eval-runs/`): Arm A (baseline: task prompt + inputs only, no Convey skill) and Arm B (treatment: identical task prompt + inputs + one explicit instruction to read and follow `<repo>/skills/convey-<X>/SKILL.md` and its bundled references/scripts).\n4. **Small scope runs (`S1`-`S3`)**: Execute `S1` (relabel one axis on an existing figure script), `S2` (fix one arrow label in an SVG), and `S3` (tighten one paragraph) with the relevant Convey skill, recording exact out-of-scope file SHA-256 hashes and diff line counts in `eval/results/mechanical.json`.\n5. **Mechanical & functional checks (`eval/results/mechanical.json`)**:\n   - For `T1`: record **universal task compliance** (PDF exists, EPS exists, parseable TSV of presented values exists, legend exists) SEPARATELY from **Convey-internal checks** (`export_figure.py --validate --panels A,B,C`), so Arm A is never unfairly penalized for not knowing Convey's internal TSV column names.\n   - For `T2`: render BOTH arms' SVGs via `agent-browser` (to PNG screenshots, avoiding any MuPDF `<marker>`/`<style>` bias identified in `docs/probes.md`) as well as checking XML `<text>` preservation and PyMuPDF conversion.\n   - For `T3`: render BOTH arms' HTML in `agent-browser` at desktop (~1280px) and narrow (~390px) widths, check console errors and horizontal overflow, AND functionally exercise the condition filter and empty-state transition via `agent-browser` verifying that DOM/plotted values actually change!\n   - Run `tests/test_no_private_leak.py` over both the repo and the archive run outputs (including PDFs).\n6. **Isolated blind independent evaluation (`eval/results/evaluator/`)**:\n   - Randomize Candidate X / Candidate Y labels and keep `blinding_key.json` outside any path the judge sees.\n   - Run an independent evaluator on a DIFFERENT provider (`anthropic/claude-opus-5-5` via `lor session start --canonical-model-id anthropic/claude-opus-5-5 --effort high --tools pass` \u2014 **ZERO file/shell tools**, so the judge CANNOT read `skills/convey-*`, arm paths, or `blinding_key.json`!) or pass rendered PNG screenshots in an isolated read-only temp dir containing ONLY `Candidate_X/` and `Candidate_Y/` with `--tools read,pass`? Use `claude` / Lor vision with `--tools read,pass` pointed ONLY at an isolated `/tmp/convey-blind-<task>/` directory containing strictly the anonymous Candidate X/Y renders and text (and verify `blinding_key.json` is written only AFTER scoring or stored outside `/tmp/convey-blind-<task>/` with explicit prompt rule + judge audit). Even better: record the exact isolation boundary in `eval/report.md` honestly!\n   - Feed the judge `eval/rubric.md`, the task prompt, source data, and Candidate X/Y rendered PNGs + TSV/text.\n   - Save raw evaluator outputs under `eval/results/evaluator/`.\n7. **Honest evaluation report (`eval/report.md`)**: Unblind using `blinding_key.json` and present separate tables for: (a) universal deliverable compliance vs Convey-internal contract compliance, (b) observed objective defects with locations/evidence, (c) evidence/numerical fidelity checks, (d) subjective preferences (explicitly labeled as preference), and (e) frozen Arc-style conformance reported apart from generic communication quality. Explicitly state all caveats: `n=1` case study, single evaluator, synthetic data whose task patterns were visible during skill design (not a held-out benchmark), EPS visual-check status (`untested` on this host), personal-skill control conditions, and any ties or regressions.\n\n## Claims\n- Pre-run contamination check confirmed Convey was uninstalled during A/B runs.\n- All 4 representative tasks (`T1`-`T4`) ran paired A/B under the same model/inputs, `S1`-`S3` verified scope preservation, T3 filter transitions were functionally tested in `agent-browser`, T2 SVGs were rendered fairly in `agent-browser`, and a blind different-provider evaluator inspected actual rendered outputs without access to `skills/` or arm mappings.\n- `eval/report.md` separates universal vs Convey-internal checks, defects, fidelity, subjective preferences, and Arc conformance, and the PR diff stays well under 100,000 characters.\n\n## Supported envelope and accepted limits\n- Lightweight `n=1` per arm per task case study on clearly labeled synthetic inputs whose failure patterns were known during skill design; illustrates observed behavior rather than held-out statistical significance. EPS checked structurally, visually untested on hosts without an EPS renderer. Full raw arm outputs live under `/Users/hani/.local/state/convey/eval-runs/` and are indexed by SHA-256 in `eval/results/artifacts.json`.\n\n## Non-goals\n- Editing skills during U6 to chase eval scores; running global host installation (owned by U7).\n\n## Acceptance tests\n- Confirm `eval/results/mechanical.json`, `eval/results/artifacts.json`, and `eval/results/blinding_key.json` parse cleanly and every referenced archive path matches its SHA-256.\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_no_private_leak.py -v` and confirm pass.\n- Confirm `git diff origin/main..HEAD | wc -c` is below 80,000 bytes.\n\n## Requirement provenance\n- Representative A/B tasks, small scope checks, independent evaluator inspecting actual outputs, honest separation of improvements vs preferences: owner prompt (2026-11-28).\n- Forced-context A/B before install, isolated blind evaluator, functional T3 filter check, fair T2 browser render, bounded PR diff: planning committee `convey-design` + advisory plan review (PLAN.md D9, D10).\n\nSCOPE: eval/results/**, eval/report.md",
+      "tracker": "ARC-5422"
+    },
+    {
+      "id": "u7-discovery-examples-handoff",
+      "kind": "code",
+      "title": "U7: Live host discovery/invocation verification, curated examples, attribution reconciliation, and final README",
+      "description": "Verify host skill discovery, S4 routing, and positive live body-load invocation after owner-approved reversible install, curate representative examples with PDF+EPS+TSV, reconcile UPSTREAM.md/THIRD_PARTY.md, and finalize README.",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u6-eval-ab-and-judging"
+      ],
+      "write_scopes": [
+        "README.md",
+        "UPSTREAM.md",
+        "THIRD_PARTY.md",
+        "docs/verification.md",
+        "examples/"
+      ],
+      "scope": [
+        "README.md",
+        "UPSTREAM.md",
+        "THIRD_PARTY.md",
+        "docs/verification.md",
+        "examples/**"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md`, `docs/probes.md`, `eval/report.md`, and `eval/tasks/` (S4 routing suite) first. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Complete live host discovery/invocation verification, curate clean representative examples, reconcile upstream attribution, and finalize Convey v1 README.\n\n1. **Owner-approved durable host installation & live discovery/invocation (`docs/verification.md`)**:\n   - Run `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --dry-run --target agents --target claude` (using the DURABLE checkout `/Users/hani/convey`, NOT the ephemeral worktree!) and record verbatim output.\n   - Run `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --link --target agents --target claude` and `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --check --target agents --target claude`, asserting every installed symlink resolves inside `/Users/hani/convey/skills/`. (Follow the owner's retention directive from PLAN.md after running checks.)\n   - Verify BOTH **routing intent (`S4`, 12 prompts)** AND **positive live skill-body invocation** (at least one real task per tested host proving the host actually opens `SKILL.md` and follows a body-only rule, distinct from frontmatter discovery) on Lor (via `~/.agents/skills`) and Claude Code (via `~/.claude/skills` with `env -u ANTHROPIC_API_KEY claude -p` if subscription auth succeeds cleanly).\n   - Explicitly list EVERY tested host (with observed symlink-following, S4 routing accuracy, and live invocation probe results) AND every untested host (e.g., Codex, Cursor, Antigravity, pi, OpenCode if not directly invoked).\n2. **Curated representative examples (`examples/`)**:\n   - Organize clean, compact, clearly labeled SYNTHETIC examples for all four capabilities (keeping total text diff well under 80,000 bytes):\n     - `examples/figure/`: clean script `make_figure1.py` + `figure1.pdf`, `figure1.eps`, `figure1.tsv`, `figure1.png` preview, `legend.md` (passing `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`).\n     - `examples/illustration/`: spec + editable SVG + rendered PDF & PNG.\n     - `examples/interactive/`: standalone HTML explainer + rendered screenshot.\n     - `examples/manuscript/`: synthetic source notes + Results paragraph + point-by-point rebuttal (zero private voice samples).\n3. **Reconcile `UPSTREAM.md` and `THIRD_PARTY.md`**:\n   - Audit the actual implemented files in `skills/convey-*` against `UPSTREAM.md` and `THIRD_PARTY.md` so every adopted vs rejected upstream idea, exact SHA, license, and notice accurately reflects what shipped.\n4. **Finalize `README.md`**:\n   - Concise, scannable overview of Convey's four skills and routing boundaries.\n   - Installation instructions (`install.py` link/copy/check/uninstall + manual symlink fallback) and how `brood-lord` or other agents discover Convey with zero dependency.\n   - PDF + EPS + TSV figure contract summary (with honest note on EPS visual-check tooling).\n   - Personal voice integration note (`my-writing-style` / `humanize` optional composition + standalone fallback + local leakage check).\n   - Source attribution summary linking `UPSTREAM.md`, `THIRD_PARTY.md`, and `LICENSES/`.\n   - Links to `examples/`, `eval/report.md` (honest summary of observed improvements, ties/limitations, and tested vs untested hosts), and `docs/verification.md`.\n5. **Final full checks**: Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/ -v`, `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`, and `grep -rn 'brood-lord' skills/ install.py` (confirming 0 matches).\n\n## Claims\n- Live host discovery, S4 routing, and positive live body-load invocation ran against durable installed Convey skills, with tested and untested hosts explicitly distinguished in `docs/verification.md`.\n- `examples/` contains verified synthetic examples for all four capabilities (with `examples/figure/figure1` passing `export_figure.py --validate --panels A,B,C`).\n- `UPSTREAM.md` and `THIRD_PARTY.md` accurately match the implemented skills; full test suite (including text+PDF leakage scan) passes; zero `brood-lord` coupling exists in `skills/` or `install.py`; `README.md` accurately reflects measured outcomes.\n\n## Supported envelope and accepted limits\n- Live invocation verified only on host environments actually executed in `docs/verification.md`; other agent hosts are explicitly marked untested.\n\n## Non-goals\n- Modifying `brood-lord` or other external repos; claiming untested host compatibility.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/ -v`.\n- Run `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`.\n- Run `grep -rn 'brood-lord' skills/ install.py` and confirm 0 matches.\n\n## Requirement provenance\n- Deliverable checklist (focused skills, README, install, attribution, examples, honest eval, tested vs untested host verification): owner prompt (2026-11-28).\n- Durable-checkout install, positive body-load probe, attribution reconciliation, explicit venv commands: planning committee `convey-design` + advisory plan review (PLAN.md D9, D10).\n\nSCOPE: README.md, UPSTREAM.md, THIRD_PARTY.md, docs/verification.md, examples/**",
+      "tracker": "ARC-5421"
+    }
+  ]
+}
