@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="390" viewBox="0 0 720 390" role="img" aria-labelledby="title desc">
+  <title id="title">Tile cure: measured workflow and proposed mechanism</title>
+  <desc id="desc">The workflow assigns a fast or slow cure, cures the tiles, then measures water uptake and bend strength. A separate dashed arrow connects lower pore connectivity to lower water uptake as an untested hypothesis.</desc>
+  <rect width="720" height="390" fill="#ffffff"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#231f20">
+    <text x="24" y="36" fill="#00589d" font-size="12" font-weight="bold" letter-spacing="1">SYNTHETIC EXAMPLE</text>
+    <text x="24" y="67" font-size="24" font-weight="bold">Tile cure: what was measured, what was not</text>
+    <path d="M24 85H696" stroke="#d8d9da"/>
+    <g font-size="16" font-weight="bold">
+      <text x="24" y="117">Specified workflow</text>
+      <text x="24" y="248">Proposed mechanism</text>
+    </g>
+    <g id="workflow-nodes">
+      <rect x="24" y="134" width="176" height="70" rx="7" fill="#e8f2f8"/>
+      <rect x="252" y="134" width="150" height="70" rx="7" fill="#edf5ef"/>
+      <rect x="454" y="134" width="242" height="70" rx="7" fill="#f3ecf5"/>
+      <g text-anchor="middle" font-size="16" font-weight="bold">
+        <text x="112" y="163">Assign cure</text>
+        <text x="327" y="175">Cure tiles</text>
+        <text x="575" y="163">Measure outcomes</text>
+      </g>
+      <g text-anchor="middle" font-size="13">
+        <text x="112" y="184">Fast or slow</text>
+        <text x="575" y="184">Water uptake and bend strength</text>
+      </g>
+    </g>
+    <g id="workflow-edges" fill="#54585d" stroke="#54585d">
+      <path d="M207 169h26m176 0h26" fill="none" stroke-width="2"/>
+      <path d="M232 165l8 4-8 4z M434 165l8 4-8 4z" stroke="none"/>
+    </g>
+    <g id="hypothesis-nodes" font-size="16" font-weight="bold" text-anchor="middle">
+      <rect x="24" y="266" width="276" height="62" rx="7" fill="#fcefe9"/>
+      <rect x="420" y="266" width="276" height="62" rx="7" fill="#fcefe9"/>
+      <text x="162" y="303">Lower pore connectivity</text>
+      <text x="558" y="303">Lower water uptake</text>
+    </g>
+    <g id="hypothesis-edge" fill="#54585d" stroke="#54585d">
+      <path d="M309 297h90" fill="none" stroke-width="2" stroke-dasharray="7 5"/>
+      <path d="M399 293l8 4-8 4z" stroke="none"/>
+    </g>
+    <text x="24" y="348" font-size="13">Pore connectivity was not measured.</text>
+    <g fill="#54585d" font-size="12">
+      <path d="M24 371h24" stroke="#54585d" stroke-width="2"/>
+      <path d="M213 371h24" stroke="#54585d" stroke-width="2" stroke-dasharray="5 4"/>
+      <text x="54" y="375">Workflow sequence</text>
+      <text x="243" y="375">Hypothesized link</text>
+      <text x="696" y="375" text-anchor="end">Not to scale</text>
+    </g>
+  </g>
+</svg>

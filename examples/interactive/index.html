@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How much water did each tile absorb?</title>
+<style>
+  :root { color-scheme:light; --ink:#162b3c; --muted:#516578; --line:#aec0cd; --blue:#00589d; --wash:#eaf3f9; --white:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 system-ui,sans-serif; color:var(--ink); background:#f6f9fb; }
+  main { max-width:61rem; margin:auto; padding:clamp(1rem,4vw,3rem); }
+  header { padding-bottom:1.45rem; border-bottom:1px solid var(--line); }
+  .kicker { color:var(--blue); font-size:.87rem; font-weight:700; }
+  h1 { font:700 clamp(1.9rem,5vw,3.5rem)/1.04 Georgia,serif; letter-spacing:-.04em; margin:.55rem 0 .9rem; max-width:20ch; }
+  p { margin:.4rem 0; max-width:65ch; }
+  .controls { margin:1.5rem 0; display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; }
+  label { font-weight:650; }
+  select { font:inherit; padding:.45rem .7rem; max-width:100%; color:inherit; background:var(--white); border:1px solid #627d91; border-radius:.3rem; }
+  select:focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+  .layout:not([hidden]) { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:clamp(1.5rem,4vw,2.8rem); }
+  h2 { font-size:1.12rem; margin:.2rem 0 .65rem; }
+  .plot { background:var(--wash); padding:1rem; border-radius:.25rem; font-variant-numeric:tabular-nums; }
+  .plot-row, .axis-row { display:grid; grid-template-columns:4.2rem minmax(0,1fr); gap:.5rem; align-items:center; }
+  .plot-row { margin:.42rem 0; }
+  .track { min-width:0; height:1.1rem; border-left:1px solid #627d91; }
+  .bar { height:100%; width:var(--width); background:var(--blue); }
+  .axis { display:flex; justify-content:space-between; border-top:1px solid #627d91; color:var(--muted); font-size:.85rem; }
+  .axis-label { margin-top:.1rem; text-align:center; color:var(--muted); font-size:.85rem; }
+  .summary { font-weight:650; margin-bottom:.8rem; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { border-bottom:1px solid var(--line); padding:.38rem .2rem; text-align:left; }
+  th:last-child, td:last-child { text-align:right; }
+  footer { color:var(--muted); border-top:1px solid var(--line); margin-top:1.6rem; padding-top:.8rem; font-size:.9rem; }
+  @media(max-width:41rem) { .layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="kicker">Synthetic data / ceramic tile cure</div>
+    <h1>How much water did each tile absorb?</h1>
+    <p>In this example, slow-cured tiles absorbed less water on average than fast-cured tiles (2.5% vs. 3.7% of dry mass). Change the cure condition to inspect the four individual measurements.</p>
+  </header>
+  <div class="controls">
+    <label for="cure">Cure condition</label>
+    <select id="cure">
+      <option value="slow">Slow cure</option>
+      <option value="fast">Fast cure</option>
+      <option value="mid">Intermediate cure (not measured)</option>
+    </select>
+  </div>
+  <p id="summary" class="summary" role="status" aria-atomic="true"></p>
+  <noscript><p>The selector requires JavaScript. The synthetic slow-cure readings are 2.1, 2.4, 2.6 and 2.9%; fast-cure readings are 3.2, 3.6, 3.8 and 4.2%. Intermediate cure was not measured.</p></noscript>
+  <div id="results" class="layout" hidden>
+    <section aria-labelledby="plot-title" aria-describedby="axis-label">
+      <h2 id="plot-title">Water uptake by tile</h2>
+      <div class="plot" aria-hidden="true">
+        <div id="marks"></div>
+        <div class="axis-row"><span></span><div class="axis"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div>
+      </div>
+      <div id="axis-label" class="axis-label">Water uptake (% of dry mass); same scale for both groups.</div>
+    </section>
+    <section>
+      <h2 id="table-title">Exact readings</h2>
+      <table aria-labelledby="table-title">
+        <thead><tr><th scope="col">Tile ID</th><th scope="col">Uptake (%)</th></tr></thead>
+        <tbody id="readings"></tbody>
+      </table>
+    </section>
+  </div>
+  <footer><p>Source: the synthetic water-uptake values shown in Figure 1B of the Convey examples. Each tile was recorded once. The mean is descriptive; this example uses no statistical test and does not establish a mechanism.</p></footer>
+</main>
+<script>
+  const data = { slow: [2.1, 2.4, 2.6, 2.9], fast: [3.2, 3.6, 3.8, 4.2], mid: [] };
+  const cure = document.querySelector('#cure');
+  const summary = document.querySelector('#summary');
+  const results = document.querySelector('#results');
+  const marks = document.querySelector('#marks');
+  const readings = document.querySelector('#readings');
+  function render() {
+    const values = data[cure.value];
+    marks.replaceChildren();
+    readings.replaceChildren();
+    results.hidden = !values.length;
+    if (!values.length) {
+      summary.textContent = 'Intermediate cure was not measured. Choose fast or slow cure to see readings.';
+      return;
+    }
+    values.forEach((value, i) => {
+      const id = `${cure.value}-${i + 1}`;
+      const mark = document.createElement('div');
+      mark.className = 'plot-row';
+      const name = document.createElement('span');
+      name.textContent = id;
+      const track = document.createElement('div');
+      track.className = 'track';
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.setProperty('--width', `${value / 5 * 100}%`);
+      track.append(bar);
+      mark.append(name, track);
+      marks.append(mark);
+      const row = readings.insertRow();
+      row.insertCell().textContent = id;
+      row.insertCell().textContent = value.toFixed(1);
+    });
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    summary.textContent = `${cure.selectedOptions[0].text} · ${values.length} tiles · Mean uptake ${mean.toFixed(1)}%`;
+  }
+  cure.addEventListener('change', render);
+  render();
+</script>
+</body>
+</html>
