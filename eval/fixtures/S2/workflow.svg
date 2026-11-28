@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="100" viewBox="0 0 360 100">
+  <title>SYNTHETIC sample workflow</title>
+  <g font-family="sans-serif" font-size="13" text-anchor="middle" fill="#231F20">
+    <rect x="14" y="29" width="97" height="45" rx="7" fill="#F3ECF5"/>
+    <text x="62" y="56">Sample</text>
+    <rect x="247" y="29" width="99" height="45" rx="7" fill="#E8F2F8"/>
+    <text x="297" y="56">Readout</text>
+    <path d="M111 51 H241" fill="none" stroke="#929497"/>
+    <path d="M247 51 L237 46 V56 Z" fill="#929497"/>
+    <text id="arrow-label" x="179" y="40">Meausre</text>
+  </g>
+</svg>

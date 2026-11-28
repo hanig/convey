@@ -1,0 +1,3 @@
+# SYNTHETIC author brief
+
+A retrospective observational study compared people who elected to enroll in a support program with people who did not. The analyses report adjusted between-group differences in scores (enrolled minus not enrolled) in points, with 95% confidence intervals. The adjusted primary-analysis cohort contained 142 people. The source bundle does not document why counts might differ between files. `NA` in the supplied table means the statistic was not supplied, not zero. The high-score subgroup was examined after results were available; no interaction test was performed. No allocation was randomized and there was no prospective follow-up experiment.

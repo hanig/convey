@@ -1,0 +1,37 @@
+origin	dataset	variant	auroc
+SYNTHETIC	D01	Full Lumen	0.745
+SYNTHETIC	D01	Without normalization	0.730
+SYNTHETIC	D01	Without feature weighting	0.740
+SYNTHETIC	D02	Full Lumen	0.757
+SYNTHETIC	D02	Without normalization	0.743
+SYNTHETIC	D02	Without feature weighting	0.736
+SYNTHETIC	D03	Full Lumen	0.779
+SYNTHETIC	D03	Without normalization	0.768
+SYNTHETIC	D03	Without feature weighting	0.769
+SYNTHETIC	D04	Full Lumen	0.755
+SYNTHETIC	D04	Without normalization	0.742
+SYNTHETIC	D04	Without feature weighting	0.746
+SYNTHETIC	D05	Full Lumen	0.764
+SYNTHETIC	D05	Without normalization	0.759
+SYNTHETIC	D05	Without feature weighting	0.755
+SYNTHETIC	D06	Full Lumen	0.766
+SYNTHETIC	D06	Without normalization	0.756
+SYNTHETIC	D06	Without feature weighting	0.752
+SYNTHETIC	D07	Full Lumen	0.748
+SYNTHETIC	D07	Without normalization	0.736
+SYNTHETIC	D07	Without feature weighting	0.733
+SYNTHETIC	D08	Full Lumen	0.753
+SYNTHETIC	D08	Without normalization	0.748
+SYNTHETIC	D08	Without feature weighting	0.738
+SYNTHETIC	D09	Full Lumen	0.754
+SYNTHETIC	D09	Without normalization	0.741
+SYNTHETIC	D09	Without feature weighting	0.738
+SYNTHETIC	D10	Full Lumen	0.746
+SYNTHETIC	D10	Without normalization	0.736
+SYNTHETIC	D10	Without feature weighting	0.740
+SYNTHETIC	D11	Full Lumen	0.748
+SYNTHETIC	D11	Without normalization	0.736
+SYNTHETIC	D11	Without feature weighting	0.727
+SYNTHETIC	D12	Full Lumen	0.766
+SYNTHETIC	D12	Without normalization	0.754
+SYNTHETIC	D12	Without feature weighting	0.748

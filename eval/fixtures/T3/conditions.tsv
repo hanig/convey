@@ -1,0 +1,5 @@
+origin	condition_id	label
+SYNTHETIC	reference	Reference
+SYNTHETIC	a	Condition A
+SYNTHETIC	b	Condition B
+SYNTHETIC	pending	Pending condition
