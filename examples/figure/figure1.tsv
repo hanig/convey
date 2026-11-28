@@ -1,0 +1,26 @@
+panel	series	record	item	quantity	value	unit	note
+A	workflow	schematic	tile-assay	none	NA		no numerical values
+B	Fast	observation	fast-1	y	3.2	%	same tile ID in B and C
+B	Fast	observation	fast-2	y	3.6	%	same tile ID in B and C
+B	Fast	observation	fast-3	y	3.8	%	same tile ID in B and C
+B	Fast	observation	fast-4	y	4.2	%	same tile ID in B and C
+B	Fast	summary	arithmetic-mean	mean	3.7	%	descriptive mean
+B	Fast	summary	arithmetic-mean	n	4	tiles	independent tiles
+B	Slow	observation	slow-1	y	2.1	%	same tile ID in B and C
+B	Slow	observation	slow-2	y	2.4	%	same tile ID in B and C
+B	Slow	observation	slow-3	y	2.6	%	same tile ID in B and C
+B	Slow	observation	slow-4	y	2.9	%	same tile ID in B and C
+B	Slow	summary	arithmetic-mean	mean	2.5	%	descriptive mean
+B	Slow	summary	arithmetic-mean	n	4	tiles	independent tiles
+C	Fast	observation	fast-1	y	33	MPa	same tile ID in B and C
+C	Fast	observation	fast-2	y	34	MPa	same tile ID in B and C
+C	Fast	observation	fast-3	y	36	MPa	same tile ID in B and C
+C	Fast	observation	fast-4	y	37	MPa	same tile ID in B and C
+C	Fast	summary	arithmetic-mean	mean	35	MPa	descriptive mean
+C	Fast	summary	arithmetic-mean	n	4	tiles	independent tiles
+C	Slow	observation	slow-1	y	39	MPa	same tile ID in B and C
+C	Slow	observation	slow-2	y	41	MPa	same tile ID in B and C
+C	Slow	observation	slow-3	y	43	MPa	same tile ID in B and C
+C	Slow	observation	slow-4	y	45	MPa	same tile ID in B and C
+C	Slow	summary	arithmetic-mean	mean	42	MPa	descriptive mean
+C	Slow	summary	arithmetic-mean	n	4	tiles	independent tiles

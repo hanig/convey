@@ -1,31 +1,31 @@
 # Upstream design sources
 
-These are the revisions inspected for the v1 design. The lists below describe **planned** adaptations and exclusions, not claims about shipped implementation. See [Third-party notices](THIRD_PARTY.md) for license texts and upstream notices. Reconcile this ledger against the implemented skills at v1 handoff.
+This ledger records what Convey v1 adapted from pinned upstream revisions and what it left out. The skill implementations are local; no upstream executables, source trees, or example assets are vendored. The listed guidance includes adaptations, not a wholesale import. See [third-party notices](THIRD_PARTY.md) for license and notice files.
 
 ## K-Dense-AI/scientific-agent-skills
 
 Revision [`c21d13b3cc2894680229ba9959a53281acb9200e`](https://github.com/K-Dense-AI/scientific-agent-skills/tree/c21d13b3cc2894680229ba9959a53281acb9200e), MIT (Copyright © 2025 K-Dense Inc.).
 
-| Inspected skill | Adapt into Convey | Leave out |
+| Inspected skill | Shipped adaptation | Not adopted |
 |---|---|---|
-| `scientific-visualization` | Separate observations, transformations, and presented values. Choose honest baselines and encodings; name uncertainties and sample sizes, mark missingness, and verify readability without color. Use native vector export with embedded fonts and explicit EPS transparency limits. | CLI suite, bundled Plotly/Kaleido/Chrome setup, publisher database, and citation prompts unrelated to the figure's evidence. |
-| `scientific-schematics` | Specify entities, counts, edges, and layout before drawing; check spelling, arrow endpoints, uncertainty, and print-size readability; distinguish vector from raster elements. | Required paid provider, hard-coded image/reviewer models, and the image generation/review loop. |
-| `scientific-writing` | Require traceable claims, distinguish exploratory and confirmatory findings and association from causation, keep nulls visible, and reconcile prose/tables before rebuttals. | Manifest/CLI ceremony for small edits and clinical trial reporting boilerplate for other study types. |
+| `scientific-visualization` | [Encoding guidance](skills/convey-figure/references/encodings.md) on honest axes, units, uncertainty, sample size, missingness and non-color cues. The [figure skill](skills/convey-figure/SKILL.md) separates observations and summaries in the source table; the local Matplotlib exporter implements Convey's own PDF/EPS/TSV contract, embedded fonts and EPS alpha checks. | Upstream CLI suite, Plotly/Kaleido/Chrome rendering setup, publisher database and automatic citation prompts. |
+| `scientific-schematics` | [Illustration workflow and spec](skills/convey-illustration/references/diagram-spec-and-checklist.md) for enumerating entities and edges, checking labels and endpoints, separating specified from hypothetical edges, and inspecting a rendered proof. Convey uses editable SVG by default. | Paid provider dependency, prescribed generation and reviewer models, and automatic image generation/review loop. |
+| `scientific-writing` | [Manuscript skill](skills/convey-manuscript/SKILL.md) and [fidelity/rebuttal reference](skills/convey-manuscript/references/fidelity-and-rebuttals.md): traceable claims, uncertainty and nulls, distinction between confirmatory, exploratory and descriptive work, association vs. causation, numerical reconciliation and a point-by-point evidence check. | Manuscript manifests, upstream automation and mandatory reporting-guideline workflows for generic or small edits. Convey asks about missing details rather than filling in boilerplate. |
 
 ## anthropics/skills
 
-Revision [`e4bb5d960d87126ff3b3a8af1a104b7db67560ba`](https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design), Apache-2.0 **for `skills/frontend-design`**. Other repository components are outside this review and may carry different terms.
+Revision [`e4bb5d960d87126ff3b3a8af1a104b7db67560ba`](https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design), Apache-2.0 **for `skills/frontend-design` only**. Other components are outside this audit and may carry different terms.
 
-- **Adapt:** Ground design in the actual material, audience, and task. Choose typography, measure, palette, and hierarchy deliberately, then review in context. Avoid ornamental structure, generic cards, and gratuitous motion; use plain UI copy and meaningful states.
-- **Leave out:** Design-studio framing or theatrical treatments where they detract from scientific legibility or an existing design.
+- **Shipped:** [Convey Interactive](skills/convey-interactive/SKILL.md) adapts deliberate palette and typography, grounding layout in the real material and audience, and planning and critiquing the rendered page in context. Its [craft floor](skills/convey-interactive/references/craft-floor.md) adapts the warnings against generic cards, decorative chrome, gratuitous motion and vague UI copy for evidence-first interfaces.
+- **Not adopted:** The design-studio roleplay, a default hero or reveal, or a mandate to take aesthetic risks. Convey defaults to preserving the existing design for small edits and to a self-contained HTML file for new prototypes.
 
 ## pbakaus/impeccable
 
-Revision [`2fc5e1459efbbf06d92c7306517c286bf12490cf`](https://github.com/pbakaus/impeccable/tree/2fc5e1459efbbf06d92c7306517c286bf12490cf), Apache-2.0 for the consulted design guidance (Copyright © 2025 Paul Bakaus; see the upstream component notices).
+Revision [`2fc5e1459efbbf06d92c7306517c286bf12490cf`](https://github.com/pbakaus/impeccable/tree/2fc5e1459efbbf06d92c7306517c286bf12490cf), Apache-2.0 for the consulted design guidance (Copyright © 2025 Paul Bakaus).
 
-- **Adapt:** Read / Operate / Persuade surface modes for scientific use, the distinction between refinement and redesign, a compact craft floor (contrast, focus, loading/empty/error states, restrained decoration), and rendered inspection.
-- **Leave out:** Command suite, binary, UI hooks, product/design manifests, browser extension, and native mobile guides.
+- **Shipped:** [Convey Interactive](skills/convey-interactive/SKILL.md) adapts upstream's Read, Operate, Persuade and Experience modes, combining the last two for scientific surfaces. It retains “Refinement preserves; redesign replaces.” The local [craft floor](skills/convey-interactive/references/craft-floor.md) adapts selected checks for contrast, focus, states and rendered inspection; it adds scientific provenance and exact-value checks.
+- **Not adopted:** Command suite, launcher or binary, automatic UI hooks, `PRODUCT.md`/`DESIGN.md` manifests, browser extension, or native mobile guidance. The preserved upstream NOTICE describes components Convey does not ship.
 
 ## Arc Institute preprint survey
 
-Empirical reference, not vendored material. The planning survey inspected 20 preprints locally: eight rendered Figure 1/2 pages and vector/font extraction across the corpus, including STATE (Adduri), Evo 2 (Brixi), STACK (Dong), LEAF-1 (Heydari), eclair CLIP (Karimzadeh), and the tRNA CRISPRi study (Chen). Observations cover narrative panel order, pastel schematic containers, focal-vs-baseline hierarchy, fine strokes, sans-serif labels, and bold legend lead-ins. The shared [canonical palette](docs/contracts.md#canonical-arc-palette) records the v1 design choice, not every observed color. No preprint artwork, figures, text, underlying data, or fonts were copied; this entry grants no license to preprint material.
+Empirical reference, not vendored material. The planning survey inspected 20 preprints locally: eight rendered Figure 1/2 pages and vector/font extraction across the corpus, including STATE (Adduri), Evo 2 (Brixi), STACK (Dong), LEAF-1 (Heydari), eclair CLIP (Karimzadeh), and the tRNA CRISPRi study (Chen). The [figure style](skills/convey-figure/references/arc-style.md) and [illustration spec](skills/convey-illustration/references/diagram-spec-and-checklist.md) apply observations about narrative panel order, pastel schematic containers, focal-vs-baseline hierarchy, fine strokes, sans-serif labels and bold legend lead-ins. The [canonical palette](docs/contracts.md#canonical-arc-palette) is a v1 design choice, not a record of every observed color. No preprint artwork, text, data, or font files were copied; this entry grants no license to those materials.
