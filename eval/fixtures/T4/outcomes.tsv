@@ -1,0 +1,4 @@
+origin	analysis_role	outcome	analysis_group	n	estimate_points	ci95_low	ci95_high	p_value
+SYNTHETIC	Primary	Day-30 score	Adjusted observational cohort	139	2.1	0.6	3.6	NA
+SYNTHETIC	Secondary	Day-90 score	Adjusted observational cohort	139	-0.3	-1.8	1.2	0.69
+SYNTHETIC	Exploratory	Day-30 score	Baseline high-score subgroup	38	3.4	0.2	6.6	0.039
