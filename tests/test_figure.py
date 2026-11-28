@@ -185,14 +185,27 @@ def test_unpainted_fill_or_stroke_exports(tmp_path, option):
     ]
 
 
-@pytest.mark.parametrize("case", ["line alpha", "patch RGBA", "scatter RGBA", "mapped scatter RGBA",
-                                  "text RGBA", "annotation arrow", "image RGBA", "image alpha array"])
+def test_zero_artist_alpha_overrides_line_color_alpha(tmp_path):
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1], color=(1, 0, 0, 0.4), alpha=0)
+    stem = tmp_path / "unpainted"
+    report = export.export_figure(fig, stem, [schematic()], ("A",), render_png=False)
+    assert report["eps_structure"].startswith("passed")
+    assert "1 0 0 setrgbcolor" not in stem.with_suffix(".eps").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", ["line alpha", "line RGBA", "patch RGBA", "scatter RGBA",
+                                  "mapped scatter RGBA", "text RGBA", "transparent text with bbox",
+                                  "annotation arrow", "transparent annotation with arrow",
+                                  "image RGBA", "image RGBA with zero artist alpha", "image alpha array"])
 def test_rejects_partial_alpha_before_writing(tmp_path, case):
     fig, ax = plt.subplots()
     red = (1, 0, 0, 0.4)
     if case == "line alpha":
         line, = ax.plot([0, 1], [0, 1])
         line.set_alpha(0.5)
+    elif case == "line RGBA":
+        ax.plot([0, 1], [0, 1], color=red)
     elif case == "patch RGBA":
         ax.add_patch(Rectangle((0.2, 0.2), 0.6, 0.6, facecolor=red, edgecolor="none"))
     elif case == "scatter RGBA":
@@ -201,10 +214,16 @@ def test_rejects_partial_alpha_before_writing(tmp_path, case):
         ax.scatter([0, 1], [0, 1], c=[0, 1], cmap=ListedColormap([red, "blue"]))
     elif case == "text RGBA":
         ax.text(0.2, 0.2, "hello", color=red)
+    elif case == "transparent text with bbox":
+        ax.text(0.2, 0.2, "hello", alpha=0, bbox={"facecolor": red})
     elif case == "annotation arrow":
         ax.annotate("hello", (0.2, 0.2), (0.4, 0.4), arrowprops={"color": red})
+    elif case == "transparent annotation with arrow":
+        ax.annotate("hello", (0.2, 0.2), (0.4, 0.4), alpha=0, arrowprops={"color": red})
     elif case == "image RGBA":
         ax.imshow([[red, (0, 0, 1, 1)]])
+    elif case == "image RGBA with zero artist alpha":
+        ax.imshow([[red, (0, 0, 1, 1)]], alpha=0)
     elif case == "image alpha array":
         ax.imshow([[0, 1]], alpha=[[0.5, 1]])
     with pytest.raises(ValueError, match=r"Partial transparency.*tint\(\)"):
@@ -245,6 +264,22 @@ def test_failed_reexport_leaves_existing_bundle_unchanged(tmp_path):
 def validate_cli(script, stem, *args):
     return subprocess.run([sys.executable, str(script), "--validate", str(stem), *args],
                           cwd=stem.parent, capture_output=True, text=True, check=False)
+
+
+def test_tsv_literal_double_quotes_round_trip_through_cli(tmp_path):
+    stem = tmp_path / "quoted"
+    rows = [row(panel='"A"', series='method "A"', record="interval", item='5" ruler',
+                quantity="ci_low", value="0.690", unit="µm", note='95% CI (bootstrap "BCa")')]
+    report = export.export_figure(plt.figure(), stem, rows, ('"A"',), render_png=False)
+    assert report["tsv_structure"] == "passed"
+    assert stem.with_suffix(".tsv").read_bytes() == (
+        'panel\tseries\trecord\titem\tquantity\tvalue\tunit\tnote\n'
+        '"A"\tmethod "A"\tinterval\t5" ruler\tci_low\t0.690\tµm\t95% CI (bootstrap "BCa")\n'
+    ).encode("utf-8")
+    valid = validate_cli(SCRIPTS / "export_figure.py", stem, "--panels", '"A"')
+    assert valid.returncode == 0, valid.stderr
+    assert "panel_completeness: 'passed'" in valid.stdout
+    assert "tsv_structure: 'passed'" in valid.stdout
 
 
 def test_standalone_cli_checks_declared_panels_and_exact_header(tmp_path):

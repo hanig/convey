@@ -41,21 +41,20 @@ def _panel_ids(declared_panels):
 
 def _write_tsv(path, rows):
     with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE)
-        writer.writerow(COLUMNS)
+        stream.write("\t".join(COLUMNS) + "\n")
         for line, row in enumerate(rows, start=2):
             if set(row) != set(COLUMNS):
                 raise ValueError(f"TSV row {line}: expected exactly {', '.join(COLUMNS)}")
             values = [str(row[key]) if row[key] is not None else "" for key in COLUMNS]
             if any(any(char in value for char in "\t\r\n\x00") for value in values):
                 raise ValueError(f"TSV row {line}: fields cannot contain tabs, newlines, or NUL")
-            writer.writerow(values)
+            stream.write("\t".join(values) + "\n")
 
 
 def _validate_tsv(path, panels):
     seen, summaries, counts = set(), set(), set()
     with path.open(encoding="utf-8", newline="") as stream:
-        reader = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
+        reader = csv.reader(stream, delimiter="\t", quotechar=None, quoting=csv.QUOTE_NONE)
         if tuple(next(reader, ())) != COLUMNS:
             raise ValueError(f"TSV header must be exactly: {', '.join(COLUMNS)}")
         for line, fields in enumerate(reader, start=2):
@@ -124,9 +123,20 @@ def _reject_partial_alpha(fig):
         if not artist.get_visible():
             continue
         pending.extend(artist.get_children())
-        if not isinstance(artist, (Line2D, Patch, Collection, AxesImage, BboxImage, FigureImage, Text)):
+        is_image = isinstance(artist, (AxesImage, BboxImage, FigureImage))
+        if not is_image and not isinstance(artist, (Line2D, Patch, Collection, Text)):
             continue
-        check(artist, artist.get_alpha())
+        if isinstance(artist, Text):
+            # The background and arrow paint independently of the text's alpha.
+            if artist.get_bbox_patch() is not None:
+                pending.append(artist.get_bbox_patch())
+            if isinstance(artist, Annotation) and artist.arrow_patch is not None:
+                pending.append(artist.arrow_patch)
+        alpha = artist.get_alpha()
+        check(artist, alpha)
+        # Scalar zero overrides vector colors; EPS images can still render opaquely.
+        if not is_image and getattr(alpha, "ndim", 0) == 0 and alpha == 0:
+            continue
         if isinstance(artist, Line2D):
             for color in (artist.get_color(), artist.get_gapcolor(), artist.get_markerfacecolor(),
                           artist.get_markerfacecoloralt(), artist.get_markeredgecolor()):
@@ -144,10 +154,6 @@ def _reject_partial_alpha(fig):
                 check(artist, artist.get_hatchcolor()[3])
         elif isinstance(artist, Text):
             check(artist, to_rgba(artist.get_color())[3])
-            if artist.get_bbox_patch() is not None:
-                pending.append(artist.get_bbox_patch())
-            if isinstance(artist, Annotation) and artist.arrow_patch is not None:
-                pending.append(artist.arrow_patch)
         else:
             data = artist.get_array()
             if data is not None:
