@@ -86,11 +86,11 @@ u0-foundation-contracts
 
 | Unit | Kind | Depends on | Scope | Lineage Rounds (max 3) | Status |
 |---|---|---|---|---|---|
-| `u0-foundation-contracts` | `code` | — | Root docs/attribution, `docs/contracts.md`, `docs/probes.md`, `tests/test_contracts.py`, `eval/tasks/**`, `eval/fixtures/**`, `eval/rubric.md`, `eval/scripts/**` | 0/3 | Planned |
-| `u1-skill-figure` | `code` | `u0` | `skills/convey-figure/**`, `tests/test_figure.py` | 0/3 | Planned |
-| `u2-skill-illustration` | `code` | `u0` | `skills/convey-illustration/**`, `tests/test_illustration.py` | 0/3 | Planned |
-| `u3-skill-interactive` | `code` | `u0` | `skills/convey-interactive/**`, `tests/test_interactive.py` | 0/3 | Planned |
-| `u4-skill-manuscript` | `code` | `u0` | `skills/convey-manuscript/**`, `tests/test_manuscript.py`, `tests/test_no_private_leak.py` | 0/3 | Planned |
-| `u5-installer` | `code` | `u0` | `install.py`, `tests/test_install.py` | 0/3 | Planned |
-| `u6-eval-ab-and-judging` | `code` | `u1`–`u5` | `eval/results/**`, `eval/report.md` (raw artifacts archived externally with SHA-256 manifest) | 0/3 | Planned |
-| `u7-discovery-examples-handoff` | `code` | `u6` | `README.md`, `UPSTREAM.md`, `THIRD_PARTY.md`, `docs/verification.md`, `examples/**` | 0/3 | Planned |
+| `u0-foundation-contracts` | `code` | — | Root docs/attribution, `docs/contracts.md`, `docs/probes.md`, `tests/test_contracts.py`, `eval/tasks/**`, `eval/fixtures/**`, `eval/rubric.md`, `eval/scripts/**` | 1/3 | DONE (PR #1, `d8a4e1b`) |
+| `u1-skill-figure` / `u1-skill-figure-r2` | `code` | `u0` | `skills/convey-figure/**`, `tests/test_figure.py` | 2/3 | DONE via `u1-skill-figure-r2` (PR #6, `376d507`; `u1-skill-figure` SUPERSEDED) |
+| `u2-skill-illustration` | `code` | `u0` | `skills/convey-illustration/**`, `tests/test_illustration.py` | 1/3 | DONE (PR #2, `01d82f1`) |
+| `u3-skill-interactive` | `code` | `u0` | `skills/convey-interactive/**`, `tests/test_interactive.py` | 1/3 | DONE (PR #4, `8ef8383`) |
+| `u4-skill-manuscript` | `code` | `u0` | `skills/convey-manuscript/**`, `tests/test_manuscript.py`, `tests/test_no_private_leak.py` | 1/3 | DONE (PR #3, `6862858`) |
+| `u5-installer` | `code` | `u0` | `install.py`, `tests/test_install.py` | 1/3 | DONE (PR #5, `303cd88`) |
+| `u6-eval-ab-and-judging` | `code` | `u1-r2`–`u5` | `eval/results/**`, `eval/report.md` (raw artifacts archived externally with SHA-256 manifest) | 1/3 | DONE (PR #7, `c2adaf0`) |
+| `u7-discovery-examples-handoff` | `code` | `u6` | `README.md`, `UPSTREAM.md`, `THIRD_PARTY.md`, `docs/verification.md`, `examples/**` | 1/3 | DONE (PR #8, `7c2fe3e`) |

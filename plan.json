@@ -111,10 +111,6 @@
       "needs": [
         "u0-foundation-contracts"
       ],
-      "write_scopes": [
-        "skills/convey-figure/",
-        "tests/test_figure.py"
-      ],
       "scope": [
         "skills/convey-figure/**",
         "tests/test_figure.py"
@@ -291,7 +287,7 @@
         "max": 2
       },
       "needs": [
-        "u1-skill-figure",
+        "u1-skill-figure-r2",
         "u2-skill-illustration",
         "u3-skill-interactive",
         "u4-skill-manuscript",
@@ -353,6 +349,51 @@
       ],
       "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Read `docs/contracts.md`, `docs/probes.md`, `eval/report.md`, and `eval/tasks/` (S4 routing suite) first. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Complete live host discovery/invocation verification, curate clean representative examples, reconcile upstream attribution, and finalize Convey v1 README.\n\n1. **Owner-approved durable host installation & live discovery/invocation (`docs/verification.md`)**:\n   - Run `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --dry-run --target agents --target claude` (using the DURABLE checkout `/Users/hani/convey`, NOT the ephemeral worktree!) and record verbatim output.\n   - Run `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --link --target agents --target claude` and `/Users/hani/convey/.venvs/convey/bin/python /Users/hani/convey/install.py --check --target agents --target claude`, asserting every installed symlink resolves inside `/Users/hani/convey/skills/`. (Follow the owner's retention directive from PLAN.md after running checks.)\n   - Verify BOTH **routing intent (`S4`, 12 prompts)** AND **positive live skill-body invocation** (at least one real task per tested host proving the host actually opens `SKILL.md` and follows a body-only rule, distinct from frontmatter discovery) on Lor (via `~/.agents/skills`) and Claude Code (via `~/.claude/skills` with `env -u ANTHROPIC_API_KEY claude -p` if subscription auth succeeds cleanly).\n   - Explicitly list EVERY tested host (with observed symlink-following, S4 routing accuracy, and live invocation probe results) AND every untested host (e.g., Codex, Cursor, Antigravity, pi, OpenCode if not directly invoked).\n2. **Curated representative examples (`examples/`)**:\n   - Organize clean, compact, clearly labeled SYNTHETIC examples for all four capabilities (keeping total text diff well under 80,000 bytes):\n     - `examples/figure/`: clean script `make_figure1.py` + `figure1.pdf`, `figure1.eps`, `figure1.tsv`, `figure1.png` preview, `legend.md` (passing `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`).\n     - `examples/illustration/`: spec + editable SVG + rendered PDF & PNG.\n     - `examples/interactive/`: standalone HTML explainer + rendered screenshot.\n     - `examples/manuscript/`: synthetic source notes + Results paragraph + point-by-point rebuttal (zero private voice samples).\n3. **Reconcile `UPSTREAM.md` and `THIRD_PARTY.md`**:\n   - Audit the actual implemented files in `skills/convey-*` against `UPSTREAM.md` and `THIRD_PARTY.md` so every adopted vs rejected upstream idea, exact SHA, license, and notice accurately reflects what shipped.\n4. **Finalize `README.md`**:\n   - Concise, scannable overview of Convey's four skills and routing boundaries.\n   - Installation instructions (`install.py` link/copy/check/uninstall + manual symlink fallback) and how `brood-lord` or other agents discover Convey with zero dependency.\n   - PDF + EPS + TSV figure contract summary (with honest note on EPS visual-check tooling).\n   - Personal voice integration note (`my-writing-style` / `humanize` optional composition + standalone fallback + local leakage check).\n   - Source attribution summary linking `UPSTREAM.md`, `THIRD_PARTY.md`, and `LICENSES/`.\n   - Links to `examples/`, `eval/report.md` (honest summary of observed improvements, ties/limitations, and tested vs untested hosts), and `docs/verification.md`.\n5. **Final full checks**: Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/ -v`, `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`, and `grep -rn 'brood-lord' skills/ install.py` (confirming 0 matches).\n\n## Claims\n- Live host discovery, S4 routing, and positive live body-load invocation ran against durable installed Convey skills, with tested and untested hosts explicitly distinguished in `docs/verification.md`.\n- `examples/` contains verified synthetic examples for all four capabilities (with `examples/figure/figure1` passing `export_figure.py --validate --panels A,B,C`).\n- `UPSTREAM.md` and `THIRD_PARTY.md` accurately match the implemented skills; full test suite (including text+PDF leakage scan) passes; zero `brood-lord` coupling exists in `skills/` or `install.py`; `README.md` accurately reflects measured outcomes.\n\n## Supported envelope and accepted limits\n- Live invocation verified only on host environments actually executed in `docs/verification.md`; other agent hosts are explicitly marked untested.\n\n## Non-goals\n- Modifying `brood-lord` or other external repos; claiming untested host compatibility.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/ -v`.\n- Run `/Users/hani/convey/.venvs/convey/bin/python skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C`.\n- Run `grep -rn 'brood-lord' skills/ install.py` and confirm 0 matches.\n\n## Requirement provenance\n- Deliverable checklist (focused skills, README, install, attribution, examples, honest eval, tested vs untested host verification): owner prompt (2026-11-28).\n- Durable-checkout install, positive body-load probe, attribution reconciliation, explicit venv commands: planning committee `convey-design` + advisory plan review (PLAN.md D9, D10).\n\nSCOPE: README.md, UPSTREAM.md, THIRD_PARTY.md, docs/verification.md, examples/**",
       "tracker": "ARC-5421"
+    },
+    {
+      "id": "u1-skill-figure-r2",
+      "kind": "code",
+      "title": "U1: convey-figure skill, Arc Matplotlib style/palette, and PDF+EPS+TSV export/validator",
+      "description": "Continuation of u1-skill-figure",
+      "repo": "/Users/hani/convey",
+      "target_branch": "main",
+      "environment": "convey",
+      "max_attempts": 2,
+      "retry": {
+        "mode": "restart",
+        "max_lost": {
+          "wall_seconds": 1200
+        }
+      },
+      "provider_resume": {
+        "max": 2
+      },
+      "needs": [
+        "u0-foundation-contracts"
+      ],
+      "scope": [
+        "skills/convey-figure/**",
+        "tests/test_figure.py"
+      ],
+      "outputs": [
+        "evidence.md",
+        "test-output.txt"
+      ],
+      "prompt": "You are an implementation agent working inside a coordinator-allocated attempt worktree of `hanig/convey` (`/Users/hani/convey`). Dedicated env: `convey` at `/Users/hani/convey/.venvs/convey`. Use `/Users/hani/convey/.venvs/convey/bin/python` for all Python commands. Never run `review.py` or `committee.py` on your own diff and never open a PR; follow the coordinator handoff protocol (`$SWARM_UNIT_DIR/evidence.md` with `--author openai/gpt-6.2-sol`, `$SWARM_UNIT_DIR/test-output.txt`).\n\nTASK: Repair two confirmed Round-1 review findings on `u1-skill-figure` (seeded from `ffdbe992aae421cbb85a8ca0bf13ecf545c84235`, keeping all existing 43 tests and functionality intact):\n\n1. **`skills/convey-figure/scripts/export_figure.py` (`_write_tsv`):** Both `terra` and `sonnet-5.5` caught that `_write_tsv` uses `csv.writer(..., quoting=csv.QUOTE_NONE)` without an escapechar/quote-safe serialization, so any valid TSV field containing a literal double quote (e.g., `note='95% CI (bootstrap \"BCa\")'` or `item='5\" ruler'`) raises an uncaught `_csv.Error: need to escape, but no escapechar set`. Fix `_write_tsv` (and verify `_validate_tsv` reads it identically) to write pure UTF-8 tab-separated lines directly (after the existing tab/CR/LF/NUL guard, joining fields with `\"\\t\"` and terminating with `\"\\n\"`, and reading with `splitlines()` + `split(\"\\t\")` or `quotechar=None`), preserving literal double quotes without escaping or error.\n2. **`skills/convey-figure/scripts/export_figure.py` (`_reject_partial_alpha`):** `terra` caught that when an artist such as `Line2D` is created with `color=(1, 0, 0, 0.4)` and explicit `alpha=0` (artist alpha overrides color alpha, making the stroke unpainted), `_reject_partial_alpha` still inspected the color's 0.4 alpha and raised `ValueError`. Fix `_reject_partial_alpha` so an artist whose effective artist alpha is `0` (unpainted) is skipped before checking its color RGBA alpha, while still rejecting any visible `0 < alpha < 1` artist or RGBA color.\n3. Add regression tests in `tests/test_figure.py` reproducing BOTH counterexamples (double quotes in TSV fields round-tripping through `export_figure` and `--validate`, and `ax.plot([0, 1], [0, 1], color=(1, 0, 0, 0.4), alpha=0)` exporting cleanly), confirm both fail before the fix and pass after, and record the reproduction + mutation check + `--dispositions` JSON block in `$SWARM_UNIT_DIR/evidence.md`.\n\n## Claims\n- `export_figure.py` writes and validates pure UTF-8 TSV rows containing literal double quotes (e.g. `5\" ruler`, `bootstrap \"BCa\"`) cleanly without `csv.Error`.\n- `_reject_partial_alpha` accepts unpainted artists where artist `alpha == 0` overrides a color RGBA alpha while still rejecting visible partial transparency (`0 < alpha < 1`) with a `tint()` hint.\n- All prior U1 claims and tests remain green.\n\n## Supported envelope and accepted limits\n- Same as U1 (`skills/convey-figure/**`, `tests/test_figure.py`).\n\n## Non-goals\n- Changing the TSV schema, controlled vocabularies, or files outside `skills/convey-figure/**` and `tests/test_figure.py`.\n\n## Acceptance tests\n- Run `/Users/hani/convey/.venvs/convey/bin/python -m pytest tests/test_contracts.py tests/test_figure.py -v` and confirm all pass (45+ tests).\n- Mutation check: revert each of the two fixes independently and confirm the corresponding new regression test fails, then restore.\n\n## Requirement provenance\n- Round-1 implementation review confirmed findings (`terra` and `sonnet-5.5`, 2026-11-28) on `u1-skill-figure` `ffdbe992aae421cbb85a8ca0bf13ecf545c84235`.\n\nSCOPE: skills/convey-figure/**, tests/test_figure.py\n",
+      "tracker": "ARC-5419",
+      "seed": {
+        "ref": "refs/heads/swarm-09b66e285e4bb1e4",
+        "head": "ffdbe992aae421cbb85a8ca0bf13ecf545c84235",
+        "base": "d8a4e1bccc13de4858ccaa3b66147fcdd15da9a1",
+        "evidence": "/Users/hani/.local/state/convey/runs/u1-skill-figure/09b66e285e4bb1e4/evidence.md"
+      },
+      "author_history": [
+        {
+          "unit": "u1-skill-figure",
+          "attempt": "09b66e285e4bb1e4",
+          "identity": "openai/gpt-6.2-sol"
+        }
+      ]
     }
   ]
 }
