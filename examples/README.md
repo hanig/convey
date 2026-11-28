@@ -16,4 +16,4 @@ python3 examples/figure/make_figure1.py
 python3 skills/convey-figure/scripts/export_figure.py --validate examples/figure/figure1 --panels A,B,C
 ```
 
-The figure preview is a rasterization of the delivered PDF. EPS was validated structurally; its appearance was not verified. The illustration PDF was printed from the SVG in Chromium; its PNG was rendered from that PDF. The figure PDF/EPS and illustration PDF embed DejaVu Sans font subsets ([font license](figure/DejaVu-LICENSE.txt)).
+The figure preview is a rasterization of the delivered PDF. EPS was validated structurally; its appearance was not verified. The illustration PDF was printed from the SVG in Chromium; its PNG was rendered from that PDF. The figure PDF/EPS and illustration PDF embed DejaVu Sans font subsets ([font license](../THIRD_PARTY.md#dejavu-font-notice)).
