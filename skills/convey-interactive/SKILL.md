@@ -13,6 +13,14 @@ description: >-
 - Inspect rendered output in proportion to the change.
 - Never fabricate data, citations, or results.
 
+## Precedence and preservation
+
+- **Precedence:** Explicit user instructions for this turn > existing host artifact, series shell, and brand/venue theme sampled from the target > Convey / Arc defaults (only when there's nothing to inherit).
+- **Presentation-only by default:** On existing author-edited work, freeze wording, numbers, claims, citations, section order, and structure unless the user explicitly asks to rewrite, restructure, or redesign; change only what's authorized. If scope is ambiguous, take the narrower reading and state it in one line.
+- **Separate suggestions:** List content or evidence issues separately as unapplied questions or suggestions; never silently edit frozen text.
+- Preserve the existing host or series shell: column layout, navigation, section numbering, cover, author block, and stylesheet/tokens. Work inside it; don't add a sidebar, dark mode, or interaction patterns unless requested.
+- On a cosmetic pass, compare visible text before and after (headings, prose, captions, labels, navigation). Revert unauthorized changes; report `visible text unchanged` or list authorized exceptions. If the check couldn't run, say so.
+
 ## Choose the surface
 
 - **Read** — Reports and explainers: lead with the question or supported claim and put the evidence nearby. Keep prose in a calm 60–75ch column where space permits; put visual identity in the frame, not in competition with the prose.

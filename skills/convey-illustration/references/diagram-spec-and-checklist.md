@@ -17,7 +17,7 @@ Use a solid shaft for established or specified links and a dashed shaft for hypo
 
 ## Schematic defaults
 
-Use these defaults when they fit the evidence, are accessible, and respect the user's design direction. Keep text dark, groups well spaced, and reading order clear.
+Use these defaults when scope, evidence, and accessibility allow; use inherited colors when available. Keep text legible, groups well spaced, and reading order clear.
 
 - **Biological mechanism or pathway — Arc Soft Pastel (Chiara Minimal).** Set entities in rounded, opaque sky, sage, lilac, peach, or grey containers from the palette below. Use fine grey connectors and whitespace instead of heavy borders. Key solid established links versus dashed uncertain or hypothesized links, with arrowheads defined by meaning.
 - **ML or foundation model architecture — Layered Dimensional Flow.** Stack input matrices or cards; use smooth Bézier compression ribbons into layered encoder slabs and a labeled latent bottleneck (`z` when applicable). Lead out to geometric schematic output manifolds or shifts. Use this instead of generic flowchart boxes where it shows the actual transformations; don't imply a measured distribution, dimensionality, or shift with decorative geometry.
