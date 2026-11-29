@@ -32,6 +32,7 @@ This is the source of truth for `convey-figure` and `convey-illustration`; keep 
 | Secondary teal-green | `#009E73`, `#066839` |
 | Warm accent | `#D55E00`, `#FAA51A`, `#B85C56` |
 | Muted baselines | `#969696`, `#BDBFC1`, `#D8D9DA` |
+| Sequential teal-to-navy ramp | `#99D8C9`, `#41AE76`, `#2B8CBE`, `#084081` |
 | Pastel schematic container — sky | `#E8F2F8` |
 | Pastel schematic container — sage | `#EDF5EF` |
 | Pastel schematic container — lilac | `#F3ECF5` |

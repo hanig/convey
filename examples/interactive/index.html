@@ -31,7 +31,7 @@
   th, td { border-bottom:1px solid var(--line); padding:.38rem .2rem; text-align:left; }
   th:last-child, td:last-child { text-align:right; }
   footer { color:var(--muted); border-top:1px solid var(--line); margin-top:1.6rem; padding-top:.8rem; font-size:.9rem; }
-  @media(max-width:41rem) { .layout { grid-template-columns:1fr; } }
+  @media(max-width:41rem) { .layout:not([hidden]) { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>

@@ -34,6 +34,17 @@ description: >-
    replication), tests, uncertainty, reference lines, and abbreviations where
    applicable. A legend-only request doesn't require redesigning the figure.
 
+## Default plot forms
+
+Use these defaults when the evidence, accessibility, and user direction allow:
+
+- **Benchmark or method comparison:** Cleveland lollipop (dot-and-whisker), not heavy bars. Use a light stem from a meaningful baseline, mean dot with 95% CI, focal blue and slate baselines, and right-aligned numeric labels. Disclose dataset-level exceptions.
+- **Group distributions and replicates:** open strip of hollow or pastel-filled outlined observations, with an offset mean dot and thick 95% CI bar. Reserve boxes or violins for claims about distribution shape.
+- **Ordered scaling, capacity, or dose-response:** use the sequential teal-to-navy ramp with direct end-of-curve labels instead of a detached legend.
+- **Differential or screen discovery:** Arc volcano with a muted background cloud, blue down and orange up hits with white halos, dashed effect and FDR thresholds, and non-overlapping leader-line callouts for top hits.
+
+Use only supported estimates, intervals, and thresholds; see [Arc style](references/arc-style.md#plot-archetypes) for colors and layout details.
+
 ## Export and inspect
 
 - Use [arc_style.py](scripts/arc_style.py) and [export_figure.py](scripts/export_figure.py).

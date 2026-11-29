@@ -15,6 +15,14 @@ Scale: what is literal? Add “not to scale” where needed.
 
 Use a solid shaft for established or specified links and a dashed shaft for hypothesized or uncertain links. If both are present, key them explicitly (e.g., “Specified steps” and “Hypothesized feedback”). A pointed tip indicates direction, not by itself causality; define its meaning in context. Use a bar tip only for inhibition and define it in the key; use an unheaded line or an explicit label for undirected association. Connect the actual source and target, not just the nearest boxes. Never encode evidence status by color alone.
 
+## Schematic defaults
+
+Use these defaults when they fit the evidence, are accessible, and respect the user's design direction. Keep text dark, groups well spaced, and reading order clear.
+
+- **Biological mechanism or pathway — Arc Soft Pastel (Chiara Minimal).** Set entities in rounded, opaque sky, sage, lilac, peach, or grey containers from the palette below. Use fine grey connectors and whitespace instead of heavy borders. Key solid established links versus dashed uncertain or hypothesized links, with arrowheads defined by meaning.
+- **ML or foundation model architecture — Layered Dimensional Flow.** Stack input matrices or cards; use smooth Bézier compression ribbons into layered encoder slabs and a labeled latent bottleneck (`z` when applicable). Lead out to geometric schematic output manifolds or shifts. Use this instead of generic flowchart boxes where it shows the actual transformations; don't imply a measured distribution, dimensionality, or shift with decorative geometry.
+- **Experimental design or wet-lab workflow — Organic Lab-Icon Graphic.** Draw clean, minimal custom vectors for plasmid rings, petri dishes, colored microtubes, or mini UMAP/readout panels as appropriate. Use schematic icons, not data-bearing marks. Put exact sample counts and their units directly under the relevant stages. Route feedback arcs away from the main flow; dash uncertain feedback, not established steps.
+
 ## Arc schematic palette
 
 | Role | Hex |

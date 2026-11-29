@@ -32,6 +32,7 @@ description: >-
 - For a small edit, revise only the requested span. Keep the surrounding structure, claims, numbers, citations, and qualifiers intact; flag any necessary change outside the span rather than silently expanding the edit.
 - For each rebuttal item, quote the reviewer's comment verbatim, then classify the request as scientific, statistical, editorial, or unsupported. Identify which claim, analysis, or display it affects. Reconcile the data and displays before editing the prose; then recheck any affected abstract, results, and cross-references.
 - State what actually changed and where (section, figure/panel, or final line numbers). If nothing changed, give a factual correction or explain directly why the request cannot be supported and what limit remains. Do not claim an analysis or experiment was done if it was not. Keep reviewer material within the authorized review context.
+- Keep internal triage notes separate: never leave HTML comments (`<!-- ... -->`) in delivered prose or reviewer responses.
 - Inspect the changed output in context for broken callouts, citations, or misplaced text; check the rendered revision when available and appropriate to the edit.
 
 See [Fidelity and rebuttals](references/fidelity-and-rebuttals.md) for a reporting checklist and response template.

@@ -88,6 +88,7 @@ def test_arc_palettes_match_contract():
         if values := re.findall(r"`(#[0-9A-F]{6})`", line):
             rows_by_role[line.split("|")[1].strip()] = tuple(values)
             assert line in style
+    assert arc.ARC_SEQUENTIAL_TEAL_NAVY == rows_by_role.pop("Sequential teal-to-navy ramp")
     measured = {}
     for role, values in rows_by_role.items():
         if role.startswith("Pastel schematic container — "):
