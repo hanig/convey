@@ -101,6 +101,29 @@ def test_arc_palettes_match_contract():
     }
 
 
+@pytest.mark.parametrize(
+    "anchors",
+    [
+        ("umap", "1:1", "centroid", "area", "20/50/80%", "colorbar"),
+        ("steps-post", "number at risk", "cox", "hr = 1.0", "hr (95% ci)"),
+        ("sensitivity", "arc_sequential_teal_navy", "cell", "4.5:1"),
+        ("clip", "exon/intron/utr", "shannon", "vector glyphs", "bits"),
+        ("off-diagonal", "pseudotime", "diverging", "module strip"),
+    ],
+    ids=["single-cell", "survival", "sensitivity", "locus-motif", "matrix-trajectory"],
+)
+def test_extended_archetype_recipes(anchors):
+    style = (SKILL / "references/arc-style.md").read_text(encoding="utf-8").casefold()
+    _, heading, recipes = style.partition("## extended archetype recipes\n")
+    assert heading
+    assert "references/arc-style.md#extended-archetype-recipes" in (
+        SKILL / "SKILL.md"
+    ).read_text(encoding="utf-8")
+    recipes = " ".join(recipes.split("\n## ", 1)[0].split())
+    for anchor in anchors:
+        assert anchor in recipes, anchor
+
+
 def test_tint_is_opaque_and_bounded():
     assert arc.tint("#00589D", 0) == "#00589D"
     assert arc.tint("#00589D", 1) == "#FFFFFF"

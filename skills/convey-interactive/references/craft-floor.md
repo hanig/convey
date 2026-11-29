@@ -8,6 +8,21 @@
 | Operate | Finding, filtering, and comparing data | Use native controls where they fit; keep labels, units, and applied filters visible. Align comparable numbers and place results next to their controls. |
 | Persuade / Experience | Making a supported idea memorable | Build around one composition or meaningful interaction. Use motion only when it explains a change; make the evidence available without it. |
 
+### Scientific layout cues
+
+Use these as starting points, not templates; respect the user's design direction
+and existing conventions. Stack regions in reading order on narrow screens.
+
+- **Read — editorial explainer.** Use a high-contrast serif display headline
+  on a quiet neutral canvas and dark, high-contrast active pill tabs. Leave
+  generous whitespace around the focal SVG chart and its linked exact-values
+  table to the right; keep both in sync when the tab changes.
+- **Operate — benchmark dashboard.** Use a crisp dark identity strip at the
+  top and a clean left filter rail beside the live-updating SVG chart and
+  sortable exact-values leaderboard. Update both from the same filter state.
+  Bold the best value in each column according to metric direction (higher or
+  lower is better), not the current sort order.
+
 ## Anti-slop catalog
 
 Don't reach for these as defaults. Replace them with structure that follows the material.

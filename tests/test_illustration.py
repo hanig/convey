@@ -42,6 +42,15 @@ def test_illustration_palette_matches_contract():
     assert _palette(REFERENCE, "Arc schematic palette") == expected
 
 
+def test_illustration_combined_layout_recipes():
+    recipes = " ".join(REFERENCE.read_text(encoding="utf-8").casefold().split())
+    for anchor in (
+        "number", "top row", "horizontal", "mechanism band", "multi-omics",
+        "regulatory network", "t-bar", "feedback", "readout", "schematic; not to scale",
+    ):
+        assert anchor in recipes, anchor
+
+
 def test_illustration_has_no_hard_coded_image_provider():
     # This skill needs no service endpoint, SDK, or credential; check prose and examples.
     provider_detail = re.compile(

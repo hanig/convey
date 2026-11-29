@@ -65,6 +65,16 @@ def test_interactive_craft_floor():
         assert guidance in craft, guidance
 
 
+def test_interactive_scientific_layout_recipes():
+    reference = SKILL / "references/craft-floor.md"
+    recipes = " ".join(reference.read_text(encoding="utf-8").casefold().split())
+    for anchor in (
+        "editorial explainer", "serif", "pill", "svg", "table", "benchmark dashboard",
+        "filter rail", "sort", "leaderboard", "bold", "higher", "lower",
+    ):
+        assert anchor in recipes, anchor
+
+
 EXPLAINER_HTML = """<!doctype html>
 <html lang="en">
 <head>
