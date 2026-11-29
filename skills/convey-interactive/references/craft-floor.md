@@ -22,6 +22,7 @@ and existing conventions. Stack regions in reading order on narrow screens.
   sortable exact-values leaderboard. Update both from the same filter state.
   Bold the best value in each column according to metric direction (higher or
   lower is better), not the current sort order.
+- For new 2–3-row headline summaries, compact cards can replace a dense table when scanning matters more than column lookup; keep tables for exact column-by-column comparisons.
 
 ## Anti-slop catalog
 

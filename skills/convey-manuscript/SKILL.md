@@ -15,17 +15,25 @@ description: >-
 - Inspect rendered output in proportion to the change.
 - Never fabricate data, citations, or results.
 
+## Precedence and preservation
+
+- **Precedence:** Explicit user instructions for this turn > existing host artifact, series shell, and brand/venue theme sampled from the target > Convey / Arc defaults (only when there's nothing to inherit).
+- **Presentation-only by default:** On existing author-edited work, freeze wording, numbers, claims, citations, section order, and structure unless the user explicitly asks to rewrite, restructure, or redesign; change only what's authorized. If scope is ambiguous, take the narrower reading and state it in one line.
+- **Separate suggestions:** List content or evidence issues separately as unapplied questions or suggestions; never silently edit frozen text.
+- On a cosmetic, styling, or formatting pass, keep prose frozen. Diff visible text before and after: flag any non-whitespace change and revert unauthorized edits, report `visible text unchanged` when verified, or say if the check couldn't run.
+- Keep evidence and claim audits report-only unless the user requests content revision.
+
 ## Build the argument
 
 - Lead with the supported claim, then name the comparison and evidence that justify it. Use one main claim per Results paragraph; give the estimate and its uncertainty, not just a significance label. Preserve negative, null, adverse, and inconclusive findings when they bear on the question.
 - For a full section or draft, give each section a job: the Introduction identifies the gap and question; Methods specifies the design and analyses actually used; Results answers the question with observations and estimates; Discussion interprets those findings, tests alternative explanations against the evidence, and bounds the conclusion. Keep the abstract within the evidence in the body. In a cover letter, explain the contribution and why it fits the venue; verify any novelty claim or required declaration.
-- Reconcile Methods and Results before polishing: check the endpoint, population, comparison, time point, exclusions, denominators, and analysis actually run. Label results confirmatory, exploratory (including post hoc), or descriptive according to their provenance. Do not convert an association into a causal claim or a non-significant result into equivalence.
+- When drafting or revising content, reconcile Methods and Results: check the endpoint, population, comparison, time point, exclusions, denominators, and analysis actually run. Label results confirmatory, exploratory (including post hoc), or descriptive according to their provenance. Do not convert an association into a causal claim or a non-significant result into equivalence.
 - Do not invent numbers, citations, experiments, or administrative boilerplate. If information is missing or sources conflict, ask a specific author question or mark the gap `[TODO: ...]`; do not silently resolve it or present the draft as submission-ready.
 
 ## Integrate figures without restyling them
 
 - Check every figure-derived number, `n`, and panel callout in the prose against the figure's source data TSV and legend. Match the specific panel, comparison, unit, time point, analysis population, and uncertainty. Check what `n` counts (for example, independent samples rather than technical replicates).
-- Put the finding in the prose and point to the panel that supports it; leave encoding details to the legend. If the display, TSV, and legend disagree, flag the discrepancy and resolve it against the underlying result before finalizing the text. Route changes to the figure package to `convey-figure` rather than restyling it here.
+- Put the finding in the prose and point to the panel that supports it; leave encoding details to the legend. If the display, TSV, and legend disagree, flag the discrepancy; resolve it against the underlying result before finalizing any authorized content revision. Route changes to the figure package to `convey-figure` rather than restyling it here.
 
 ## Revise and respond
 

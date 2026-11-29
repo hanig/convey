@@ -93,11 +93,78 @@ def validate_skill(skill: Path, stance: list[str]) -> None:
 def test_repository_skills_follow_contract():
     stance = canonical_stance(ROOT / "docs/contracts.md")
     skills = ROOT / "skills"
-    if not skills.exists():
-        pytest.skip("foundation checkout: no skill directories yet")
-    for skill in sorted(skills.iterdir()):
-        if skill.is_dir() or skill.is_symlink():
-            validate_skill(skill, stance)
+    directories = {path.name: path for path in skills.iterdir() if path.is_dir() or path.is_symlink()}
+    assert directories.keys() == SKILL_NAMES
+    for skill in directories.values():
+        validate_skill(skill, stance)
+
+
+def test_skill_script_inventory():
+    skills = ROOT / "skills"
+    scripts = {
+        path.relative_to(skills).as_posix()
+        for path in skills.glob("*/scripts/**/*")
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+    assert scripts == {
+        "convey-figure/scripts/arc_style.py",
+        "convey-figure/scripts/export_figure.py",
+    }
+
+
+def skill_section(skill: str, heading: str) -> str:
+    path = ROOT / "skills" / skill / "SKILL.md"
+    text = path.read_text(encoding="utf-8")
+    _, match, rest = text.partition(f"\n## {heading}\n")
+    assert match, f"{path}: missing {heading} section"
+    section, _, _ = rest.partition("\n## ")
+    return " ".join(section.replace("*", "").replace("`", "").casefold().split())
+
+
+@pytest.mark.parametrize("skill", sorted(SKILL_NAMES))
+def test_precedence_and_preservation_gate(skill):
+    text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
+    assert headings[headings.index("Stance") + 1] == "Precedence and preservation"
+    gate = skill_section(skill, "Precedence and preservation")
+    precedence, default_rule, preservation = gate.partition(" - presentation-only")
+    assert default_rule, "missing presentation-only default"
+    user, host, defaults = precedence.split(">")
+    assert "explicit user instructions" in user and "this turn" in user
+    assert all(term in host for term in ("host artifact", "series shell", "brand/venue theme", "target"))
+    assert re.search(r"convey\s*/\s*arc defaults", defaults) and "nothing to inherit" in defaults
+    for term in ("existing author-edited", "freeze", "wording", "numbers", "claims", "citations",
+                 "section order", "structure", "explicitly asks", "narrower reading",
+                 "separate suggestions", "content or evidence issues", "unapplied", "never silently edit"):
+        assert term in preservation
+
+
+@pytest.mark.parametrize("skill", ["convey-manuscript", "convey-interactive"])
+def test_cosmetic_pass_verifies_visible_text(skill):
+    gate = skill_section(skill, "Precedence and preservation")
+    assert re.search(r"(?:diff|compare) visible text before and after", gate)
+    assert "cosmetic" in gate and "visible text unchanged" in gate
+    if skill == "convey-manuscript":
+        assert "non-whitespace change" in gate and "report-only" in gate
+    else:
+        assert "authorized exceptions" in gate and "preserve the existing host or series shell" in gate
+        for element in ("column layout", "navigation", "section numbering", "cover",
+                        "author block", "stylesheet/tokens"):
+            assert element in gate
+
+
+@pytest.mark.parametrize(("skill", "details"), [
+    ("convey-figure", ("source numbers", "units", "scientific meaning", "lean option")),
+    ("convey-illustration", ("entity labels", "counts", "edge semantics")),
+])
+def test_opt_in_variant_picker(skill, details):
+    picker = skill_section(skill, "Variants / picker mode")
+    assert re.search(r"opt-in only|only when asked", picker) and "one finished design" in picker
+    assert re.search(r"3\s*[–-]\s*4", picker) and re.search(r"\bid\b", picker)
+    assert re.search(r"freeze.+(?:a single|one) spec", picker)
+    assert re.search(r"chosen variant or named hybrid.+re-check rendered (?:numbers|labels)", picker)
+    for term in ("structurally distinct", "side by side", *details):
+        assert term in picker
 
 
 @pytest.fixture

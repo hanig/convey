@@ -34,12 +34,13 @@ other cases choose distinguishable categorical colors of comparable emphasis.
 
 ## Plot archetypes
 
-Use these defaults for new plots unless the evidence, accessibility, or user direction calls for another form. Use intervals and thresholds from the actual analysis; don't invent them to fit the design.
+Use these defaults for new plots when evidence, accessibility, and scope allow; use inherited colors when available. Use intervals and thresholds from the actual analysis; don't invent them to fit the design.
 
 - **Benchmark or method comparison — Cleveland lollipop / dot-and-whisker.** Draw light horizontal stems from a meaningful baseline reference, with mean dots and 95% CI whiskers. Use focal blue (`#00589D`) only for a justified focal method, with baselines in slate (`#475569`). Right-align direct numeric labels in a common gutter. Use this instead of heavy bars; show or disclose dataset-level exceptions rather than letting a pooled rank hide them.
 - **Group distributions and replicates — open strip with offset mean ± 95% CI.** Plot individual observations as hollow or opaque pastel-filled rings with colored outlines. Put a distinct mean dot and thick 95% CI bar beside the strip so neither masks the observations. Identify the unit of replication and prefer boxes or violins only when distribution shape is the primary claim.
 - **Ordered scaling, capacity, or dose-response — sequential teal-to-navy.** Assign `ARC_SEQUENTIAL_TEAL_NAVY` light-to-dark in order of the levels and label each curve at its end rather than using a detached legend. Keep strokes and labels readable on white; add contrasting outlines, line patterns, or markers if color alone is not enough.
 - **Differential or screen discovery — Arc volcano.** Draw the muted background cloud in `#CBD5E1` and significant down/up hits in `#00589D`/`#D55E00` with white halos. Dash the effect and FDR thresholds and state their values; on a significance axis use adjusted p-values or q-values for the FDR line. Label top hits with short, non-overlapping leader lines and use sign and position as well as color.
+- **ROC or threshold figures.** For a target threshold specified by the user or data (e.g., specificity ≥ 90%, so FPR ≤ 0.10), shade and label the qualifying region and mark the actual operating point if defined; never invent a threshold.
 
 ## Extended archetype recipes
 
