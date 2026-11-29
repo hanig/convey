@@ -44,6 +44,7 @@ Use these defaults when the evidence, accessibility, and user direction allow:
 - **Differential or screen discovery:** Arc volcano with a muted background cloud, blue down and orange up hits with white halos, dashed effect and FDR thresholds, and non-overlapping leader-line callouts for top hits.
 
 Use only supported estimates, intervals, and thresholds; see [Arc style](references/arc-style.md#plot-archetypes) for colors and layout details.
+See [extended archetype recipes](references/arc-style.md#extended-archetype-recipes) for single-cell, survival, sensitivity, locus/motif, and matrix/pseudotime panels.
 
 ## Export and inspect
 

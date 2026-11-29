@@ -23,6 +23,18 @@ Use these defaults when they fit the evidence, are accessible, and respect the u
 - **ML or foundation model architecture — Layered Dimensional Flow.** Stack input matrices or cards; use smooth Bézier compression ribbons into layered encoder slabs and a labeled latent bottleneck (`z` when applicable). Lead out to geometric schematic output manifolds or shifts. Use this instead of generic flowchart boxes where it shows the actual transformations; don't imply a measured distribution, dimensionality, or shift with decorative geometry.
 - **Experimental design or wet-lab workflow — Organic Lab-Icon Graphic.** Draw clean, minimal custom vectors for plasmid rings, petri dishes, colored microtubes, or mini UMAP/readout panels as appropriate. Use schematic icons, not data-bearing marks. Put exact sample counts and their units directly under the relevant stages. Route feedback arcs away from the main flow; dash uncertain feedback, not established steps.
 
+### Combined layouts
+
+- **Multi-stage wet-lab + mechanism workflow.** On an airy white canvas, run
+  numbered lab icons across the top row and feed down into one horizontal
+  mechanism band. Use whitespace rather than heavy nested boxes to group steps.
+- **Multi-omics causal graphical abstract.** Use three columns, left to right:
+  stacked multi-omics input cards; an Arc soft-pastel causal regulatory network;
+  translational readout cards. Use solid causal arrows for established links
+  and flat T-bar tips perpendicular to inhibition edges. If the spec includes
+  hypothesized feedback, route its spaced-dash arc apart from the main flow.
+  At the bottom, key the edge types explicitly and add `Schematic; not to scale`.
+
 ## Arc schematic palette
 
 | Role | Hex |
