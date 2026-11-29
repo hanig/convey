@@ -22,6 +22,8 @@ ARC_PASTELS = {
     "neutral_grey": "#EFF0F0",
 }
 
+ARC_SEQUENTIAL_TEAL_NAVY = ("#99D8C9", "#41AE76", "#2B8CBE", "#084081")
+
 
 def tint(hex_color, factor):
     """Return an opaque hex color, blended a fraction ``factor`` toward white."""

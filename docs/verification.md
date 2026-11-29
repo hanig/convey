@@ -1,6 +1,6 @@
 # Convey v1 live host verification
 
-Measured November 28, 2026 on macOS 26.6 (Darwin 25.6.0, arm64). The [forced-context A/B case study](../eval/report.md) ran **before** this installation. The live tests below used the durable `/Users/hani/convey` checkout at `c2adaf0051865c5b2090a98b7ecf2b8a683b9cfe`, not an attempt worktree. These are observations about two particular host configurations, not a compatibility matrix for all hosts or versions.
+Measured November 28, 2026 on macOS 26.6 (Darwin 25.6.0, arm64). The [forced-context A/B case study](../eval/report.md) ran **before** this installation. The initial live tests used the durable `/Users/hani/convey` checkout at `c2adaf0051865c5b2090a98b7ecf2b8a683b9cfe`, not an attempt worktree. These are observations about specific host configurations, not a compatibility matrix for all hosts or versions.
 
 ## Installation
 
@@ -30,14 +30,14 @@ Then ran:
 
 `--link` exited 0 and printed the same eight lines. `--check` exited 0 with `ok` for all eight entries. A separate filesystem check verified that each entry is a symlink, resolves to its exact skill directory inside `/Users/hani/convey/skills/`, and contains a readable `SKILL.md`. Links were left installed. These checks do not by themselves show what any host could see or load.
 
-## Tested hosts
+## Initial host tests
 
 | Host and model | Discovery / symlink following | S4 routing intent | Positive body-load probe |
 |---|---|---:|---|
 | Lor, `openai/gpt-6.2-sol` (low effort) | All four discovered paths in the fresh session's available-skills inventory were under `~/.agents/skills`; reading the figure link returned the durable checkout file. | **12/12** | **Pass**: read the installed `convey-figure/SKILL.md` and used its legend rule. |
 | Claude Code 2.1.308, `claude-sonnet-5-5` (low effort) | Stream initialization listed all four; native `Skill` returned the figure body with its base directory under `~/.claude/skills`. | **11/12** | **Pass**: native `Skill` loaded `convey-figure` and Claude used its legend rule. |
 
-**Untested:** Codex (CLI and app), Cursor, Antigravity, Gemini CLI, pi, OpenCode, and any other host not listed in the table. A known installer target or shared skills root is not evidence that a host discovers, routes to, or invokes Convey.
+See the additional checks below for other hosts. A known installer target or shared skills root is not evidence that a host discovers, routes to, or invokes Convey.
 
 ### S4: routing intent, not invocation
 
@@ -73,4 +73,18 @@ The body requires a bold `Figure N | Takeaway.` lead-in, unlike the frontmatter 
 - **Lor:** `read` opened `/Users/hani/.agents/skills/convey-figure/SKILL.md`; the tool returned the file at `/Users/hani/convey/skills/convey-figure/SKILL.md` with the body rule. The response began **Figure 1 | Mean bend strength was higher for slow-cured tiles than for fast-cured tiles.**
 - **Claude Code:** `Skill` with `skill: convey-figure` produced `Launching skill: convey-figure`, then the body including the legend rule and `Base directory for this skill: /Users/hani/.claude/skills/convey-figure`. The response began **Figure 1 | Slow-cured tiles had a higher mean bend strength than fast-cured tiles.**
 
-Both legends retained the supplied sample size, units, group means, and absence of error bars and tests. Neither test required a file edit or an export. These probes verify one body invocation per host, not invocation of every skill or that the model will always select it unaided.
+Both legends retained the supplied sample size, units, group means, and absence of error bars and tests. Neither test required a file edit or an export. These initial probes verify one body invocation per host, not invocation of every skill or that the model will always select it unaided.
+
+## Additional live checks — November 28, 2026
+
+These checks used the installed v1 skills, before the v1.1 taste updates. Routing intent, body loading, and end-to-end execution are distinct checks.
+
+| Host | Observation |
+|---|---|
+| Codex CLI 0.172.0 | **11/12** S4 routing; R02 selected `convey-manuscript` instead of `convey-figure`. All **4/4** body probes recorded the skill file in events. |
+| Claude Code 2.1.308 | All **4/4** body probes recorded native `Skill` calls and the returned skill bodies. |
+| OpenCode 1.19.5 | **1/1** `convey-figure` smoke probe: the legend used the bold pipe lead-in. |
+| Lor | **4/4** unaided end-to-end executions: validated PDF/EPS/TSV figure package (EPS structure only), editable SVG with named groups and live text, standalone HTML checked in offline Chromium, and a manuscript draft composed with the installed `humanize` skill. |
+| Cursor Agent 2026.11.22 | Blocked by workspace trust on the first attempt; the trusted retry was blocked by the selected model's weekly usage quota. No skill behavior verified. |
+
+**Still untested:** Antigravity (`agy`), `pi`, Codex app, Gemini CLI, and any other host not listed.
