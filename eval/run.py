@@ -37,6 +37,12 @@ TASK_SKILLS = dict(zip(("T1", "T2", "T3", "T4"), (
     "convey-figure", "convey-illustration", "convey-interactive", "convey-manuscript",
 )))
 SKILL_NAMES = frozenset(TASK_SKILLS.values())
+TASK_VERIFIERS = {
+    "T1": "convey-figure/scripts/export_figure.py",
+    "S1": "convey-figure/scripts/export_figure.py",
+    "T4": "convey-manuscript/scripts/verify_manuscript.py",
+    "S3": "convey-manuscript/scripts/verify_manuscript.py",
+}
 _CONVEY = re.compile(r"(?<![\w-])convey-[\w-]+", re.I)
 _SKILL_NAME = re.compile(r"(?m)^[ \t]*name:[ \t]*['\"]?([\w.-]+)")
 _CONTAMINATION = "Baseline contamination: convey-* skills discovered"
@@ -119,6 +125,11 @@ def _discovery_paths(cwd, env, *, host=None):
     raise RuntimeError("No .git boundary for evaluation workspace")
 
 
+def _skill_name(text, fallback):
+    match = _SKILL_NAME.search(text)
+    return match[1] if match else fallback
+
+
 def _scan_root(root):
     """Inventory Skill files, named metadata entries and bodies, including symlinks."""
     if not root.exists() and not root.is_symlink():
@@ -145,9 +156,8 @@ def _scan_root(root):
             if name in files and (name.lower() == "skill.md" or is_command):
                 data = entry.read_bytes()
                 text = data.decode("utf-8-sig")
-                match = _SKILL_NAME.search(text)
                 fallback = entry.stem if is_command else entry.parent.name
-                skill = match[1] if match else fallback
+                skill = _skill_name(text, fallback)
                 found.append({"name": skill, "path": str(entry.relative_to(root)), "sha256": sha256(data),
                               "convey": bool(_CONVEY.search(fallback) or _CONVEY.search(text))})
             elif name.lower().startswith("convey-") and (name in files or entry.is_symlink() or not (entry / "SKILL.md").is_file()):
@@ -230,12 +240,14 @@ class HostAdapter:
             argv.append("-")
         return argv
 
-    def observe(self, stdout, scores, convey_installed, task, *, forced=False):
+    def observe(self, stdout, scores, convey_installed, task, *, forced=False, installed_roots=(), cwd=None):
         """Use structured host events where available; never count grader calls."""
         init = None
         calls = {}
         selected = []
         discovery = scores[graders.DISCOVERY]
+        verifier = TASK_VERIFIERS.get(task)
+        installed_paths = {root / verifier for root in installed_roots} if convey_installed and verifier else set()
         for line in stdout.splitlines():
             try:
                 event = json.loads(line)
@@ -248,41 +260,53 @@ class HostAdapter:
                 if not convey_installed and _startup_contamination(init):
                     raise RuntimeError(_CONTAMINATION)
             if self.name == "claude" and event.get("type") in {"assistant", "user"}:
-                for block in (event.get("message") or {}).get("content") or ():
+                message = event.get("message")
+                blocks = message.get("content") if isinstance(message, dict) else None
+                if not isinstance(blocks, list):
+                    continue
+                for block in blocks:
                     if not isinstance(block, dict):
                         continue
                     if block.get("type") == "tool_use":
-                        details = block.get("input", {})
-                        if block.get("name") == "Skill" and _startup_contamination(details.get("skill")):
-                            skill = str(details["skill"]).rsplit(":", 1)[-1]
+                        call_id = block.get("id")
+                        details = block.get("input")
+                        if not isinstance(call_id, str) or not call_id or not isinstance(details, dict):
+                            continue
+                        skill_name = details.get("skill")
+                        if block.get("name") == "Skill" and isinstance(skill_name, str) and _CONVEY.search(skill_name):
+                            skill = skill_name.rsplit(":", 1)[-1]
                             selected.append(skill)
-                            if skill == TASK_SKILLS[task]:
-                                calls[block["id"]] = ("skill_body_load", {"successful_skill_call": skill})
+                            if skill == TASK_SKILLS.get(task):
+                                calls[call_id] = ("skill_body_load", {"successful_skill_call": skill})
                         elif block.get("name") == "Bash":
-                            tool = _verifier_in(details.get("command", ""))
+                            tool = _verifier_in(details.get("command"), installed_paths, cwd=cwd)
                             if tool:
-                                calls[block["id"]] = ("verifier_invocation", {"observed_tool": tool})
-                    elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls:
-                        key, evidence = calls[block["tool_use_id"]]
-                        if not block.get("is_error"):
+                                calls[call_id] = ("verifier_invocation", {"observed_tool": tool})
+                    elif block.get("type") == "tool_result":
+                        call_id = block.get("tool_use_id")
+                        if isinstance(call_id, str) and call_id in calls and not block.get("is_error"):
+                            key, evidence = calls[call_id]
                             discovery[key] = graders.check("pass", evidence)
             if self.name == "codex" and event.get("type") == "item.completed":
-                item = event.get("item", {})
-                if item.get("type") == "command_execution" and item.get("exit_code") == 0:
-                    tool = _verifier_in(item.get("command", ""))
+                item = event.get("item")
+                if isinstance(item, dict) and item.get("type") == "command_execution" and item.get("exit_code") == 0:
+                    tool = _verifier_in(item.get("command"), installed_paths, cwd=cwd)
                     if tool:
                         discovery["verifier_invocation"] = graders.check("pass", {"observed_tool": tool})
         if selected and not forced:
-            expected = TASK_SKILLS[task] if convey_installed else None
+            expected = TASK_SKILLS.get(task) if convey_installed else None
             discovery["routing_choice"] = graders.check("pass" if expected in selected else "fail", {
                 "observed_skill_calls": selected, "expected": expected,
             })
         return init
 
 
-def _verifier_in(command):
-    # Recognize simple invocations, optionally wrapped by the host shell.
-    # Do not count a mention in an echo, compound command or free-form reply.
+def _verifier_in(command, installed_paths, *, cwd=None):
+    # Recognize simple Python script invocations, optionally wrapped by the
+    # host shell. A bare module name cannot prove which installed file ran.
+    if not installed_paths or not isinstance(command, str):
+        return None
+
     def split(text):
         lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -298,10 +322,20 @@ def _verifier_in(command):
         set(arg) <= set("();<>|&") for arg in args
     ):
         return None
-    if re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(args[0]).name):
-        script = Path(args[1]).name
-        if script in {"verify_manuscript.py", "export_figure.py"}:
-            return script
+    if not re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(args[0]).name) or args[1].startswith("-"):
+        return None
+    script = Path(args[1])
+    if not script.is_absolute():
+        if cwd is None:
+            return None
+        script = Path(cwd) / script
+    try:
+        resolved = script.resolve(strict=True)
+        for expected in installed_paths:
+            if expected.is_file() and not expected.is_symlink() and resolved == expected.resolve():
+                return str(expected)
+    except (OSError, RuntimeError, ValueError):
+        return None
 
 
 def _run_host(command, prompt, cwd, env, receipt, timeout):
@@ -396,15 +430,19 @@ def run_experiment(out, arms, tasks, *, dry_run, host="codex", model=None, disco
                     env["CLAUDE_CODE_OAUTH_TOKEN"] = claude_oauth.read_text(encoding="utf-8").strip()
                 installed = configs[arm]["convey_installed"]
                 forced_root = run_root / "forced-context"
+                installed_roots = ()
                 if installed:
-                    roots = adapter.install_roots(env) if discovery_mode == "natural" else (forced_root,)
-                    _install(pins[arm], roots)
+                    installed_roots = adapter.install_roots(env) if discovery_mode == "natural" else (forced_root,)
+                    _install(pins[arm], installed_roots)
                 audit = audit_discovery_roots(workspace, env, convey_installed=installed,
                                               startup_skills=startup_skills, host=host)
-                expected = {
-                    (str(root), skill, f"{skill}/SKILL.md", sha256(pins[arm][PurePosixPath(skill, "SKILL.md")][0]))
-                    for root in adapter.install_roots(env) for skill in SKILL_NAMES
-                } if installed and discovery_mode == "natural" else set()
+                expected = set()
+                if installed and discovery_mode == "natural":
+                    for skill in SKILL_NAMES:
+                        relative = PurePosixPath(skill, "SKILL.md")
+                        body = pins[arm][relative][0]
+                        name = _skill_name(body.decode("utf-8-sig"), skill)
+                        expected.update((str(root), name, str(relative), sha256(body)) for root in installed_roots)
                 observed = {
                     (root["root"], entry["name"], entry["path"], entry.get("sha256"))
                     for root in audit["roots"] for entry in root["entries"] if entry["convey"]
@@ -433,8 +471,11 @@ def run_experiment(out, arms, tasks, *, dry_run, host="codex", model=None, disco
                 run_out = out / arm / task
                 run_out.mkdir(parents=True, exist_ok=False, mode=0o700)
                 receipt["execution"] = _run_host(receipt["command"], prompt, workspace, env, run_out, timeout)
+                verifier = TASK_VERIFIERS.get(task)
+                pinned_verifier = verifier is not None and PurePosixPath(verifier) in pins[arm]
                 host_skills = adapter.observe((run_out / "host.stdout.jsonl").read_bytes(), receipt["scores"],
-                                               installed, task, forced=bool(forced))
+                                               installed, task, forced=bool(forced), cwd=workspace,
+                                               installed_roots=installed_roots if pinned_verifier else ())
                 receipt["discovery_audit"]["host_reported_startup_skills"] = host_skills
                 dest = run_out / "deliverables"
                 dest.mkdir()

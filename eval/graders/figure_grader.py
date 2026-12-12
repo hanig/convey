@@ -93,9 +93,21 @@ def _png_structure(path):
     raise ValueError("Missing or truncated PNG image data/end marker")
 
 
+def _pdf_structure(path):
+    with path.open("rb") as stream:
+        if not stream.read(8).startswith(b"%PDF-"):
+            raise ValueError("Invalid PDF signature")
+        stream.seek(max(0, path.stat().st_size - 1024))
+        if not stream.read().rstrip().endswith(b"%%EOF"):
+            raise ValueError("PDF missing EOF marker")
+
+
 def grade_figure(stem, *, declared_panels=None, require_png=True):
     stem = Path(stem)
-    converter = verifier("convey-figure", "export_figure")
+    try:
+        converter = verifier("convey-figure", "export_figure")
+    except ImportError:
+        converter = None
     report = result()
     integrity = report[INTEGRITY]
     compliance = report[COMPLIANCE]
@@ -115,11 +127,15 @@ def grade_figure(stem, *, declared_panels=None, require_png=True):
             return check("fail", str(exc))
 
     def pdf(path):
+        try:
+            import pymupdf
+        except ImportError:
+            _pdf_structure(path)
+            return check("unverified", "PyMuPDF unavailable; structural PDF check only")
+        if converter is None:
+            _pdf_structure(path)
+            return check("unverified", "Figure verifier unavailable; structural PDF check only")
         summary = converter._validate_pdf(path)
-        if summary.startswith("unverified"):
-            return check("unverified", summary)
-        import pymupdf
-
         with pymupdf.open(path) as document:
             document[0].get_pixmap()
         return check("pass", summary)
@@ -150,9 +166,11 @@ def grade_figure(stem, *, declared_panels=None, require_png=True):
     for name, ext, fn in (
         ("canonical_tsv_and_declared_panels", "tsv", lambda p: converter._validate_tsv(
             p, None if declared_panels is None else converter._panel_ids(declared_panels))),
-        ("eps_type42", "eps", converter._validate_eps),
+        ("eps_type42", "eps", lambda p: converter._validate_eps(p)),
     ):
-        if integrity[ext]["status"] == "fail":
+        if converter is None:
+            compliance[name] = check("unverified", "Figure verifier could not import an optional dependency.")
+        elif integrity[ext]["status"] == "fail":
             compliance[name] = check("unverified", "See deliverable integrity for the input file.")
         else:
             try:
@@ -164,7 +182,7 @@ def grade_figure(stem, *, declared_panels=None, require_png=True):
                 compliance[name] = check("fail", str(exc))
 
     integrity["pdf_eps_visual_match"] = check("unverified", "Ghostscript and readable PDF/EPS are needed for visual comparison.")
-    if integrity["pdf"]["status"] != "fail" and integrity["eps"]["status"] == "pass":
+    if converter is not None and integrity["pdf"]["status"] != "fail" and integrity["eps"]["status"] == "pass":
         canonical = all(compliance[key]["status"] != "fail" for key in ("canonical_tsv_and_declared_panels", "eps_type42"))
         if canonical and tsv["status"] == "pass":
             try:

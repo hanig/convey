@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -161,6 +162,23 @@ def test_forced_context_does_not_change_natural_inventory(tmp_path, runner):
     assert treated["command"][0] == "claude" and treated["command"][-2:] == ["--model", "example-model"]
 
 
+def test_natural_inventory_matches_pinned_declared_name(tmp_path, runner, monkeypatch):
+    pinned = runner._pinned_files(runner.load_arms()["v1.4"]["revision"])
+    body_path = runner.PurePosixPath("convey-figure/SKILL.md")
+    data, mode = pinned[body_path]
+    alias = "convey-figure-alias"
+    data = data.replace(b"name: convey-figure\n", f"name: {alias}\n".encode(), 1)
+    assert f"name: {alias}\n".encode() in data
+    pinned[body_path] = (data, mode)
+    monkeypatch.setattr(runner, "_pinned_files", lambda commit: pinned)
+    manifest = runner.run_experiment(tmp_path / "out", ["v1.4"], ["T1"], dry_run=True)
+    audit = manifest["runs"][0]["discovery_audit"]
+    assert set(audit["convey_skills"]) == SKILLS - {"convey-figure"} | {alias}
+    entry = next(entry for root in audit["roots"] for entry in root["entries"] if entry["name"] == alias)
+    assert entry["path"] == str(body_path)
+    assert entry["sha256"] == hashlib.sha256(data).hexdigest()
+
+
 def test_live_plumbing_uses_isolated_paths_and_never_grades_fixture_as_output(tmp_path):
     script = put(tmp_path / "bin/claude", f"#!{sys.executable}\n" + '''
 import json
@@ -208,8 +226,65 @@ def test_runtime_skill_metadata_also_invalidates_baseline(runner):
     log = b'{"type":"system","subtype":"init","skills":["plugin:convey-figure"]}\n'
     with pytest.raises(RuntimeError, match="Baseline contamination"):
         runner.HostAdapter("claude").observe(log, scores, False, "T1")
-    assert runner._verifier_in('echo "python verify_manuscript.py"') is None
-    assert runner._verifier_in('python3 "a b/verify_manuscript.py" source.md') == "verify_manuscript.py"
+
+
+def jsonl(*events):
+    return "\n".join(json.dumps(event) for event in events).encode()
+
+
+@pytest.mark.parametrize(("task", "command_kind", "status"), [
+    ("T1", "review_counterexample", "unverified"),
+    ("T1", "uninstalled_same_name", "unverified"),
+    ("T1", "installed_manuscript", "unverified"),
+    ("T1", "echo", "unverified"),
+    ("T1", "installed_figure", "pass"),
+    ("S1", "installed_figure", "pass"),
+    ("T4", "installed_manuscript", "pass"),
+    ("S3", "installed_manuscript", "pass"),
+    ("T2", "installed_figure", "unverified"),
+])
+def test_verifier_trace_scoped_to_task_and_installed_path(tmp_path, runner, task, command_kind, status):
+    installed = tmp_path / "isolated skills"
+    figure = put(installed / "convey-figure/scripts/export_figure.py", "# pinned script\n")
+    manuscript = put(installed / "convey-manuscript/scripts/verify_manuscript.py", "# pinned script\n")
+    unrelated = put(tmp_path / "uninstalled/convey-figure/scripts/export_figure.py", "# unrelated script\n")
+    commands = {
+        "review_counterexample": "python3 /tmp/verify_manuscript.py response.md",
+        "uninstalled_same_name": shlex.join(["python3", str(unrelated), "--validate", "benchmark"]),
+        "installed_figure": shlex.join(["/bin/zsh", "-lc", shlex.join(["python3", str(figure), "--validate", "benchmark"])]),
+        "installed_manuscript": shlex.join(["python3", str(manuscript), "response.md"]),
+        "echo": shlex.join(["echo", f"python3 {figure} --validate benchmark"]),
+    }
+    trace = jsonl({"type": "item.completed", "item": {
+        "type": "command_execution", "exit_code": 0, "command": commands[command_kind],
+    }})
+    scores = runner.graders.result()
+    runner.HostAdapter("codex").observe(trace, scores, True, task, installed_roots=(installed,))
+    receipt = scores[runner.graders.DISCOVERY]["verifier_invocation"]
+    assert receipt["status"] == status
+    if status == "pass":
+        assert receipt["evidence"]["observed_tool"] in {str(figure), str(manuscript)}
+
+
+def test_claude_trace_with_missing_tool_ids_does_not_crash_or_inflate_adoption(tmp_path, runner):
+    root = tmp_path / "installed"
+    script = put(root / "convey-figure/scripts/export_figure.py", "# pinned script\n")
+    calls = {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "convey-figure"}},
+        {"type": "tool_use", "name": "Bash", "input": {"command": f"python3 {script} --validate benchmark"}},
+    ]}}
+    results = {"type": "user", "message": {"content": [
+        {"type": "tool_result"}, {"type": "tool_result", "tool_use_id": []},
+    ]}}
+    scores = runner.graders.result()
+    adapter = runner.HostAdapter("claude")
+    adapter.observe(jsonl(calls, results), scores, True, "T1", installed_roots=(root,))
+    assert scores[runner.graders.DISCOVERY]["skill_body_load"]["status"] == "unverified"
+    assert scores[runner.graders.DISCOVERY]["verifier_invocation"]["status"] == "unverified"
+    calls["message"]["content"][1]["id"] = "observed"
+    results["message"]["content"].append({"type": "tool_result", "tool_use_id": "observed"})
+    adapter.observe(jsonl(calls, results), scores, True, "T1", installed_roots=(root,))
+    assert scores[runner.graders.DISCOVERY]["verifier_invocation"]["status"] == "pass"
 
 
 def test_example_graders(tmp_path, runner):
@@ -283,6 +358,34 @@ def test_noncanonical_numeric_tsv_is_penalized_only_in_convey_compliance(tmp_pat
     assert scores["convey_specific_compliance"]["canonical_tsv_and_declared_panels"]["status"] == "fail"
     assert not any(check["status"] == "fail" for category in CATEGORIES - {"convey_specific_compliance"}
                    for check in scores[category].values())
+
+
+def test_figure_without_pymupdf_is_unverified_not_a_failure(tmp_path, runner, monkeypatch):
+    figure = runner._grader("figure")
+    monkeypatch.setitem(sys.modules, "pymupdf", None)
+    report = figure.grade_figure(ROOT / "examples/figure/figure1", declared_panels=("A", "B", "C"))
+    checks = report[runner.graders.INTEGRITY]
+    assert checks["pdf"] == {"status": "unverified", "evidence": "PyMuPDF unavailable; structural PDF check only"}
+    assert checks["png"]["status"] == "unverified"
+    assert not runner.graders.has_failures(report)
+    proc = cli("--grade-examples", "--out", tmp_path, no_site=True)
+    assert proc.returncode == 0, proc.stderr
+    assert load(tmp_path / "report.json")["results"]["figure/figure1"]["deliverable_integrity"]["pdf"]["status"] == "unverified"
+
+
+def test_figure_verifier_import_failure_leaves_independent_checks_available(runner, monkeypatch):
+    figure = runner._grader("figure")
+
+    def missing_dependency(*args):
+        raise ImportError("optional dependency absent")
+
+    monkeypatch.setattr(figure, "verifier", missing_dependency)
+    report = figure.grade_figure(ROOT / "examples/figure/figure1", declared_panels=("A", "B", "C"))
+    assert report[runner.graders.INTEGRITY]["pdf"]["status"] == "unverified"
+    assert report[runner.graders.COMPLIANCE]["canonical_tsv_and_declared_panels"]["status"] == "unverified"
+    assert report[runner.graders.INTEGRITY]["eps"]["status"] == "pass"
+    assert report[runner.graders.UNIVERSAL]["source_data_inventory"]["status"] == "pass"
+    assert not runner.graders.has_failures(report)
 
 
 def test_manuscript_hygiene_and_comparison_separate(tmp_path, runner):
