@@ -12,6 +12,7 @@ _REMOTE = re.compile(r"^(?:https?:)?//", re.I)
 _CSS_REMOTE = re.compile(r"(?:\burl\(\s*['\"]?|@import\s+['\"])((?:https?:)?//[^\s)'\";]+)", re.I)
 _MOTION = re.compile(r"(?:^|[;{])\s*(?:-webkit-)?(?:animation|transition)(?:-[a-z-]+)?\s*:\s*([^;}]+)", re.I)
 _NO_MOTION = re.compile(r"(?:none|0m?s)(?:\s*!\s*important)?", re.I)
+_MOTION_ELEMENTS = {"animate", "animatetransform", "animatemotion", "set", "video", "marquee"}
 _REDUCED = re.compile(r"@media\b[^{}]*\(\s*prefers-reduced-motion(?:\s*:\s*reduce)?\s*\)", re.I)
 _HOME = re.compile(
     r"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/[^/\s'\"<>]+"
@@ -104,6 +105,7 @@ def grade_html(path):
     declarations = (value.strip() for value in _MOTION.findall(css))
     motion_indicators = {
         "static_motion_declaration": any(value and not _NO_MOTION.fullmatch(value) for value in declarations),
+        "native_motion_element_present": not _MOTION_ELEMENTS.isdisjoint(doc.tags),
         "local_stylesheet_present": doc.local_stylesheet,
         "script_present": bool(doc.tags["script"]),
     }
@@ -111,7 +113,7 @@ def grade_html(path):
     integrity["reduced_motion"] = check("unverified" if needs_browser else "not applicable", {
         **motion_indicators,
         "static_reduced_motion_query": bool(_REDUCED.search(css)),
-        "note": "Verify effective reduced-motion behavior in a browser; static parsing cannot evaluate the CSS cascade or scripts."
-                if needs_browser else "No static motion declarations (excluding pure none/zero durations), local stylesheet or script.",
+        "note": "Verify effective reduced-motion behavior in a browser; static markup is not a runtime check."
+                if needs_browser else "No motion declarations (except pure none/zero), motion elements, local stylesheet or script.",
     })
     return report

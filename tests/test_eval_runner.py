@@ -370,6 +370,8 @@ def test_html_only_resource_network_urls_motion_and_runtime(tmp_path, runner):
     pytest.param('<link rel="alternate StyleSheet" href="theme.css">', "unverified",
                  {"local_stylesheet_present"}, id="local-stylesheet"),
     pytest.param('<link rel="icon" href="icon.svg">', "not applicable", set(), id="non-stylesheet-link"),
+    pytest.param('<svg><circle r="5"><animate attributeName="r" from="5" to="10" dur="1s"/></circle></svg>',
+                 "unverified", {"native_motion_element_present"}, id="svg-smil-motion"),
     pytest.param("<style>p { transition: none; animation: move 2s; }</style>"
                  "<p>prefers-reduced-motion</p>", "unverified", {"static_motion_declaration"}, id="no-motion-query"),
     pytest.param("<style>p { transition: opacity 1s; }"
