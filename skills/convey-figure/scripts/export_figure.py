@@ -274,7 +274,7 @@ class FigureBindings:
     def bind_count(self, *, panel, series, item, count_from_observations=True):
         """Check n against distinct bound observation and undrawn input IDs.
 
-        Rows with numeric observations or input items in the same panel/series
+        Rows with numeric observation or input items in the same panel/series
         are checked automatically; False adds no explicit check.
         """
         if count_from_observations:
@@ -302,14 +302,17 @@ def _display_inventory(fig, schematic_panels, bindings):
     from matplotlib.axes import Axes
     from matplotlib.axis import Axis
     from matplotlib.collections import Collection, PathCollection, QuadMesh
+    from matplotlib.colors import to_rgba
     from matplotlib.figure import FigureBase
     from matplotlib.image import AxesImage, BboxImage, FigureImage
     from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     from matplotlib.spines import Spine
+    from matplotlib.text import Text
 
     display, missing_only = set(), set()
+    has_visible_text = False
     decorative = bindings._decorative if bindings is not None else set()
     schematic_axes = bindings._schematic_axes if bindings is not None else set()
 
@@ -345,6 +348,7 @@ def _display_inventory(fig, schematic_panels, bindings):
         return False
 
     def visit(artist):
+        nonlocal has_visible_text
         if not artist.get_visible() or isinstance(artist, (Axis, Spine, Legend)):
             return
         gid = artist.get_gid()
@@ -354,7 +358,10 @@ def _display_inventory(fig, schematic_panels, bindings):
             panel = gid.removeprefix("convey:panel:") if isinstance(gid, str) else None
             if artist in schematic_axes or panel in schematic_panels:
                 return
-        if has_geometry(artist):
+        if isinstance(artist, Text):
+            if artist.get_text().strip() and to_rgba(artist.get_color(), artist.get_alpha())[3] > 0:
+                has_visible_text = True
+        elif has_geometry(artist):
             display.add(artist)
         background = artist.patch if isinstance(artist, (Axes, FigureBase)) else None
         for child in artist.get_children():
@@ -362,7 +369,7 @@ def _display_inventory(fig, schematic_panels, bindings):
                 visit(child)
 
     visit(fig)
-    return display, display | missing_only
+    return display, display | missing_only, has_visible_text
 
 
 def _view_box(artist):
@@ -379,14 +386,16 @@ def _view_box(artist):
     return ax.bbox.padded(1e-7)
 
 
-def _clipped_points(artist, points, transform):
+def _clipped_points(artist, points, transform, *, radius_pt=0):
     import numpy as np
 
     box = _view_box(artist)
     if box is None:
         return np.zeros(len(points), dtype=bool)
     x, y = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan)).T
-    return ~((box.xmin <= x) & (x <= box.xmax) & (box.ymin <= y) & (y <= box.ymax))
+    radius = radius_pt * (artist.get_figure(root=True).dpi / 72)
+    return ~((box.xmin - radius <= x) & (x <= box.xmax + radius) &
+             (box.ymin - radius <= y) & (y <= box.ymax + radius))
 
 
 def _clipped_paths(artist, paths, *, filled=False):
@@ -464,13 +473,22 @@ def _binding_geometry(binding, artists):
     if isinstance(artist, Line2D) and axis in ("x", "y"):
         points = artist.get_xydata()
         coords = points[:, int(axis == "y")]
-        if binding.scalar and artist.get_linestyle() != "None":
-            return [coords], _clipped_paths(artist, [artist.get_path()])
-        clipped = _clipped_points(artist, points, artist.get_transform())
-        return ([coords], [clipped.all()]) if binding.scalar else (coords, clipped)
+        has_marker = artist.get_marker() not in (None, "None", "", " ")
+        radius_pt = artist.get_markersize() * 0.5 if has_marker else 0
+        clipped = _clipped_points(artist, points, artist.get_transform(), radius_pt=radius_pt)
+        if binding.scalar:
+            outside = clipped.all()
+            if outside and artist.get_linestyle() != "None":
+                outside = _clipped_paths(artist, [artist.get_path()])[0]
+            return [coords], [outside]
+        return coords, clipped
     if isinstance(artist, PathCollection) and axis in ("x", "y"):
         points = artist.get_offsets()
-        return points[:, int(axis == "y")], _clipped_points(artist, points, artist.get_offset_transform())
+        # Matplotlib cycles marker sizes across offsets when fewer sizes are supplied.
+        sizes = np.resize(artist.get_sizes(), len(points))
+        radius_pt = np.sqrt(np.maximum(sizes, 0) / math.pi)
+        clipped = _clipped_points(artist, points, artist.get_offset_transform(), radius_pt=radius_pt)
+        return points[:, int(axis == "y")], clipped
     if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
         segments = [np.asarray(segment).reshape(-1, 2) for segment in artist.get_segments()]
         coords = [segment[:, int(axis.endswith("y"))] if len(segment) else [np.nan] for segment in segments]
@@ -499,8 +517,8 @@ def _mark_coverage(values, *, fig=None, bindings=None):
     for panel, series, record, item, _ in expected:
         if record == "observation":
             observations[panel, series].add(item)
-    for panel, series, record, item, quantity in values:
-        if record == "input" and quantity != "n":
+    for (panel, series, record, item, quantity), value in values.items():
+        if record == "input" and quantity != "n" and value is not None:
             inputs[panel, series].add(item)
     count_rows = {key: value for key, value in values.items()
                   if key[2] not in _NON_DISPLAY_RECORDS and key[4] == "n"}
@@ -511,7 +529,12 @@ def _mark_coverage(values, *, fig=None, bindings=None):
     schematic_panels = {panel for panel, records in panel_types.items() if records == {"schematic"}}
     schematic_only = panel_types.keys() == schematic_panels
 
-    display, bindable = _display_inventory(fig, schematic_panels, bindings) if fig is not None else (set(), set())
+    display, bindable, has_visible_text = set(), set(), False
+    if fig is not None:
+        if bindings is not None and bindings._marks:
+            # Finalize layout and aspect before testing transformed marker footprints.
+            fig.draw_without_rendering()
+        display, bindable, has_visible_text = _display_inventory(fig, schematic_panels, bindings)
 
     bound, claimed_artists, checked, matched, missing_matched = set(), set(), set(), set(), set()
     mismatches, unsupported, unchecked_counts = [], [], []
@@ -583,8 +606,8 @@ def _mark_coverage(values, *, fig=None, bindings=None):
         if count_rows[key] != actual:
             mismatches.append(f"{key}: expected n={count_rows[key]}, found {actual} distinct observation/input IDs")
 
-    if fig is not None and expected and not display and not mismatches:
-        raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist")
+    if fig is not None and expected and not (display or has_visible_text or mismatches):
+        raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist or non-empty text")
 
     unbound_records = sorted(expected.keys() - bound)
     unbound_artists = sorted(_artist_label(artist) for artist in display - claimed_artists)

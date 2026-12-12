@@ -414,6 +414,9 @@ def test_blank_figure_with_numeric_tsv_is_rejected(tmp_path, make_axes):
         ax.plot([], [])
         ax.scatter([], [])
         ax.plot([0, 1], [2, 3], visible=False)
+        ax.text(0.5, 0.5, "  ")
+        ax.text(0.5, 0.5, "invisible", visible=False)
+        ax.text(0.5, 0.5, "unpainted", alpha=0)
     else:
         fig = plt.figure()
     with pytest.raises(ValueError, match="Blank figure.*numeric TSV.*visible data-bearing artist"):
@@ -439,6 +442,19 @@ def test_tsv_domain_errors(tmp_path, modify, message):
     with pytest.raises(ValueError, match=message):
         export.export_figure(plt.figure(), tmp_path / "invalid", rows, ("A", "B"), render_png=False)
     assert not list(tmp_path.iterdir())
+
+
+def test_numeric_text_table_is_not_blank_but_remains_unverified(tmp_path):
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    ax.text(0.5, 0.5, "0.91")
+    rows = [row(record="cell", quantity="cell", value=0.91)]
+    stem = tmp_path / "text-table"
+    with pytest.warns(RuntimeWarning, match="Mark-to-record coverage unverified"):
+        report = export.export_figure(fig, stem, rows, "B", render_png=False)["mark_to_record"]
+    assert report["status"] == "unverified" and report["expected"] == 1
+    assert report["unbound_artists"] == 0
+    assert stem.with_suffix(".pdf").is_file()
 
 
 def two_observations():
@@ -540,6 +556,20 @@ def test_count_includes_99_undrawn_input_items_and_one_bound_observation(tmp_pat
     assert report["counts_checked"] == report["counts_expected"] == 1
 
 
+def test_na_input_is_not_a_sample_for_summary_count(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    summary, = ax.plot([0], [5], "o")
+    bindings.bind(summary, panel="B", series="method", items="dataset", quantity="mean", record="summary")
+    rows = [row(value=5), row(record="stat", quantity="n", value=1),
+            row(record="input", item="a", quantity="y", value=5),
+            row(record="input", item="b", quantity="y", value="NA", note="missing")]
+    report = export.export_figure(fig, tmp_path / "missing-input", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["expected"] == 1
+    assert report["counts_expected"] == report["counts_checked"] == 1
+
+
 def test_summary_without_observation_or_input_items_has_no_automatic_count_check(tmp_path):
     fig, ax = plt.subplots(figsize=(2, 2))
     bindings = export.FigureBindings()
@@ -627,6 +657,35 @@ def test_numeric_scatter_outside_axes_view_is_rejected(tmp_path, strict):
     with pytest.raises(ValueError, match="Mark-to-record mismatch: .*hidden.*clipped outside the axes view"):
         export.export_figure(fig, tmp_path / "hidden", rows, "B", bindings=bindings, strict=strict)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("kind", ["scatter", "line marker"])
+def test_marker_center_outside_view_passes_when_marker_overlaps_axes(tmp_path, kind):
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=125, layout="constrained")
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    if kind == "scatter":
+        artist = ax.scatter([1.01], [0.5], s=400)
+    else:
+        artist, = ax.plot([1.01], [0.5], "o", markersize=20)
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items="overlaps", quantity="y")
+    rows = [row(record="observation", item="overlaps", quantity="y", value=0.5)]
+    report = export.export_figure(fig, tmp_path / "overlaps", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == 1
+
+
+def test_scatter_clipping_uses_each_points_own_size(tmp_path):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    artist = ax.scatter([1.02, 1.02], [0.25, 0.75], s=[400, 1])
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items=["large", "small"], quantity="y")
+    rows = [row(record="observation", item=item, quantity="y", value=value)
+            for item, value in [("large", 0.25), ("small", 0.75)]]
+    with pytest.raises(ValueError, match="small.*clipped outside the axes view") as error:
+        export.export_figure(fig, tmp_path / "mixed-sizes", rows, "B", bindings=bindings, strict=True)
+    assert "large" not in str(error.value)
 
 
 def test_intersecting_segments_and_bars_in_inverted_axes_are_visible(tmp_path):
