@@ -687,14 +687,18 @@ def test_ndarray_marker_on_a_marker_only_line_exports(tmp_path):
     assert report["status"] == "passed" and report["checked"] == 2
 
 
+@pytest.mark.parametrize("kind", ["scatter", "line marker"])
 @pytest.mark.parametrize("dpi", [72, 144])
 @pytest.mark.parametrize("outside_pt", [13, 15])
-def test_diamond_scatter_clipping_uses_its_drawn_path_extent(tmp_path, dpi, outside_pt):
+def test_diamond_clipping_uses_its_drawn_path_extent(tmp_path, kind, dpi, outside_pt):
     fig, ax = plt.subplots(figsize=(4, 3), dpi=dpi)
     ax.set(xlim=(0, 1), ylim=(0, 1))
     fig.canvas.draw()
     x, _ = ax.transData.inverted().transform((ax.bbox.xmax + outside_pt * dpi / 72, ax.bbox.ymin))
-    artist = ax.scatter([x], [0.5], s=400, marker="D", linewidths=0)
+    if kind == "scatter":
+        artist = ax.scatter([x], [0.5], s=400, marker="D", linewidths=0)
+    else:
+        artist, = ax.plot([x], [0.5], linestyle="none", marker="D", markersize=20, markeredgewidth=0)
     bindings = export.FigureBindings()
     bindings.bind(artist, panel="B", series="method", items="diamond", quantity="y")
     rows = [row(record="observation", item="diamond", quantity="y", value=0.5)]
@@ -706,6 +710,26 @@ def test_diamond_scatter_clipping_uses_its_drawn_path_extent(tmp_path, dpi, outs
     else:
         report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
         assert report["status"] == "passed" and report["checked"] == 1
+
+
+@pytest.mark.parametrize("kind", ["scatter", "line marker"])
+def test_diamond_bounds_overlap_corner_but_marker_does_not(tmp_path, kind):
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=72)
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    fig.canvas.draw()
+    # Its bounds reach the view in both directions, but the nearest corner is
+    # 20 px away along diamond coordinates, beyond the 14.14 px diagonal radius.
+    x, y = ax.transData.inverted().transform((ax.bbox.xmax + 10, ax.bbox.ymax + 10))
+    if kind == "scatter":
+        artist = ax.scatter([x], [y], s=400, marker="D", linewidths=0)
+    else:
+        artist, = ax.plot([x], [y], linestyle="none", marker="D", markersize=20, markeredgewidth=0)
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items="corner-diamond", quantity="y")
+    rows = [row(record="observation", item="corner-diamond", quantity="y", value=y)]
+    with pytest.raises(ValueError, match="corner-diamond.*clipped outside the axes view"):
+        export.export_figure(fig, tmp_path / "corner-diamond", rows, "B", bindings=bindings,
+                             strict=True, render_png=False)
 
 
 @pytest.mark.parametrize("kind", ["scatter", "line marker"])

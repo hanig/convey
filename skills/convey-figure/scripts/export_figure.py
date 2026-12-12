@@ -390,38 +390,46 @@ def _view_box(artist):
     return ax.bbox.padded(1e-7)
 
 
-def _clipped_points(artist, points, transform, *, footprint=(0, 0, 0, 0)):
+def _clipped_points(artist, points, transform, *, markers=(), half_stroke=0):
     import numpy as np
 
     box = _view_box(artist)
     if box is None:
         return np.zeros(len(points), dtype=bool)
-    x, y = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan)).T
-    left, bottom, right, top = footprint
-    return ~((box.xmin <= x + right) & (x + left <= box.xmax) &
-             (box.ymin <= y + top) & (y + bottom <= box.ymax))
+    xy = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan))
+    if not markers:
+        x, y = xy.T
+        return ~((box.xmin <= x) & (x <= box.xmax) & (box.ymin <= y) & (y <= box.ymax))
+    strokes = np.broadcast_to(half_stroke, (len(points),))
+    # Move the padded view box into each glyph's local display coordinates.
+    # This is equivalent to translating the glyph but reuses its prepared path.
+    return np.fromiter((
+        not (np.isfinite([x, y]).all() and markers[i % len(markers)].intersects_bbox(
+            box.padded(strokes[i]).translated(-x, -y), filled=True))
+        for i, (x, y) in enumerate(xy)
+    ), dtype=bool, count=len(points))
 
 
-def _scatter_footprint(artist, count):
+def _scatter_markers(artist, count):
     import numpy as np
     from matplotlib.transforms import Affine2D
 
     paths, matrices = artist.get_paths(), artist.get_transforms()
-    if not count or not paths:
-        return (0, 0, 0, 0)
+    if not count or not len(paths):
+        return (), 0
     if not len(matrices):
         matrices = np.eye(3)[None, ...]
     # Collection.draw has already set the size matrices in display pixels.
     # Matplotlib cycles paths and size transforms into glyphs, then cycles glyphs over offsets.
     transform = artist.get_transform()
-    bounds = np.array([
-        paths[i % len(paths)].get_extents(Affine2D(matrices[i % len(matrices)]) + transform).extents
+    markers = tuple(
+        (Affine2D(matrices[i % len(matrices)]) + transform).transform_path(paths[i % len(paths)])
         for i in range(min(count, max(len(paths), len(matrices))))
-    ])
+    )
     edge_alpha = np.resize(artist.get_edgecolors()[:, 3], count)
     linewidths = np.resize(artist.get_linewidths(), count)
     half_stroke = np.where(edge_alpha > 0, 0.5 * linewidths, 0) * (artist.get_figure(root=True).dpi / 72)
-    return (np.resize(bounds, (count, 4)) + half_stroke[:, None] * [-1, -1, 1, 1]).T
+    return markers, half_stroke
 
 
 def _clipped_paths(artist, paths, *, filled=False):
@@ -484,6 +492,7 @@ def _binding_geometry(binding, artists):
     from matplotlib.image import AxesImage, BboxImage, FigureImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
+    from matplotlib.transforms import Affine2D
 
     axis = binding.axis
     if artists and all(isinstance(artist, Rectangle) for artist in artists):
@@ -500,13 +509,15 @@ def _binding_geometry(binding, artists):
     if isinstance(artist, Line2D) and axis in ("x", "y"):
         points = artist.get_xydata()
         coords = points[:, int(axis == "y")]
-        has_marker = _has_marker(artist.get_marker())
-        radius_pt = artist.get_markersize() * 0.5 if has_marker else 0
-        if has_marker and to_rgba(artist.get_markeredgecolor(), artist.get_alpha())[3] > 0:
-            radius_pt += 0.5 * artist.get_markeredgewidth()
-        radius_px = radius_pt * (artist.get_figure(root=True).dpi / 72)
-        footprint = (-radius_px, -radius_px, radius_px, radius_px)
-        clipped = _clipped_points(artist, points, artist.get_transform(), footprint=footprint)
+        markers, half_stroke = (), 0
+        if _has_marker(artist.get_marker()):
+            px_per_pt = artist.get_figure(root=True).dpi / 72
+            marker = artist._marker  # Use the same normalized marker path and transform as Line2D.draw.
+            markers = (marker.get_path().transformed(
+                marker.get_transform() + Affine2D().scale(artist.get_markersize() * px_per_pt)),)
+            if to_rgba(artist.get_markeredgecolor(), artist.get_alpha())[3] > 0:
+                half_stroke = 0.5 * artist.get_markeredgewidth() * px_per_pt
+        clipped = _clipped_points(artist, points, artist.get_transform(), markers=markers, half_stroke=half_stroke)
         if binding.scalar:
             outside = clipped.all()
             if outside and artist.get_linestyle() != "None":
@@ -515,8 +526,9 @@ def _binding_geometry(binding, artists):
         return coords, clipped
     if isinstance(artist, PathCollection) and axis in ("x", "y"):
         points = artist.get_offsets()
+        markers, half_stroke = _scatter_markers(artist, len(points))
         clipped = _clipped_points(artist, points, artist.get_offset_transform(),
-                                  footprint=_scatter_footprint(artist, len(points)))
+                                  markers=markers, half_stroke=half_stroke)
         return points[:, int(axis == "y")], clipped
     if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
         segments = [np.asarray(segment).reshape(-1, 2) for segment in artist.get_segments()]
