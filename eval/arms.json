@@ -1,0 +1,6 @@
+{
+  "baseline": {"revision": null, "convey_installed": false, "description": "No Convey metadata or skill bodies in any discovery root"},
+  "v1": {"revision": "376d50734e112be4f178825098138718b695c075", "convey_installed": true, "description": "Convey v1 evaluated baseline"},
+  "v1.4": {"revision": "9407e78c981663497b9afffb42d12daef483ead2", "convey_installed": true, "description": "Frozen Convey v1.4 pre-verification prose"},
+  "v1.5": {"revision": "HEAD", "convey_installed": true, "description": "Convey v1.5 executable verification release"}
+}
