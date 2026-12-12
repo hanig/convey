@@ -109,6 +109,7 @@ def test_skill_script_inventory():
     assert scripts == {
         "convey-figure/scripts/arc_style.py",
         "convey-figure/scripts/export_figure.py",
+        "convey-manuscript/scripts/verify_manuscript.py",
     }
 
 
