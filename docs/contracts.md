@@ -32,6 +32,8 @@ This is the source of truth for `convey-figure` and `convey-illustration`; keep 
 | Secondary teal-green | `#009E73`, `#066839` |
 | Warm accent | `#D55E00`, `#FAA51A`, `#B85C56` |
 | Muted baselines | `#969696`, `#BDBFC1`, `#D8D9DA` |
+| Slate baseline | `#475569` (7.58:1 on white; passes 3:1 for graphical marks) |
+| Cloud grey | `#CBD5E1` (1.48:1 on white; decorative volcano background, not a foreground comparison mark) |
 | Sequential teal-to-navy ramp | `#99D8C9`, `#41AE76`, `#2B8CBE`, `#084081` |
 | Pastel schematic container — sky | `#E8F2F8` |
 | Pastel schematic container — sage | `#EDF5EF` |
@@ -51,7 +53,7 @@ The source data is a single UTF-8, long/tidy TSV, written from the values used t
 |---|---|
 | `panel` | Display panel ID, matching the figure. |
 | `series` | Dataset, group, or mark series within the panel. |
-| `record` | One of `observation`, `summary`, `interval`, `reference`, `annotation`, `stat`, `cell`, `schematic`. |
+| `record` | One of `observation`, `summary`, `interval`, `reference`, `annotation`, `stat`, `cell`, `schematic`, `input`. |
 | `item` | Stable identifier joining quantities for the same mark, e.g. dataset ID or heatmap coordinate. |
 | `quantity` | One of `x`, `y`, `mean`, `median`, `sd`, `se`, `ci_low`, `ci_high`, `iqr_low`, `iqr_high`, `n`, `p_value`, `effect_size`, `reference`, `cell`, `annotation`, `none`. |
 | `value` | Numeric value as presented, or literal `NA` as specified below. |
@@ -61,8 +63,10 @@ The source data is a single UTF-8, long/tidy TSV, written from the values used t
 - Carry one quantity per row. Include the plotted numbers, including summaries, interval endpoints, reference lines, displayed tests and numerical annotations where applicable. Text-only annotation can be explained in the legend or `note`; do not put prose in `value`.
 - Each `(panel, series)` with `summary` rows has a companion `quantity=n` row. If sample sizes vary by item, record them for the relevant items.
 - Explicit missing value: literal `value=NA` with `note=missing`, never zero, an empty value, or an imputed point shown as observed. Conceptual panel: add an explicit row with `record=schematic`, `quantity=none`, `value=NA`, `note=no numerical values`.
-- `--validate <stem> --panels A,B` checks that each declared panel is present. With no `--panels`, report `panel_completeness: unverified` (with an optional reason such as `no --panels supplied`), rather than inferring completeness from TSV content. Structural checks do not establish data-to-mark fidelity.
-- Embed TrueType fonts in PDF rather than relying on unembedded PDF base-14 fonts; use Matplotlib Type 42 export settings and inspect the embedded font data. Inspect the rendered PDF. Distinguish EPS structural validation from visual verification; report EPS visual verification as untested when no renderer is available.
+- Use `record="input"` for provenance values not drawn, such as raw scores used to compute plotted differences. Record the plotted differences separately; input rows do not count toward mark coverage.
+- `--validate <stem> --panels A,B` checks that each declared panel is present. With no `--panels`, report `panel_completeness: unverified` rather than inferring completeness from TSV content.
+- Bind live Matplotlib artists to TSV record keys with `FigureBindings` and pass `bindings=...` to `export_figure()`. The report includes `mark_to_record_status` and `mark_to_record` coverage details (expected and checked records, unbound records and artists, unsupported bindings, and sample counts). `strict=True` requires complete coverage; confirmed mismatches abort export even without strict mode. `--validate` on saved files cannot establish live mark fidelity: coverage is unverified and `--strict` refuses file-only certification.
+- Embed TrueType fonts in PDF rather than relying on unembedded PDF base-14 fonts; use Matplotlib Type 42 export settings and inspect the embedded font data. Inspect the rendered PDF. EPS structural validation does not establish visual equivalence. When Ghostscript and PyMuPDF are available, the exporter compares EPS and PDF renders and reports visual status and metrics; otherwise report EPS visual verification as untested. Use `--require-eps-visual` (or `require_eps_visual=True` in Python) to require the comparison.
 
 ### EPS transparency
 
