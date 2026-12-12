@@ -11,6 +11,8 @@ other cases choose distinguishable categorical colors of comparable emphasis.
 | Secondary teal-green | `#009E73`, `#066839` |
 | Warm accent | `#D55E00`, `#FAA51A`, `#B85C56` |
 | Muted baselines | `#969696`, `#BDBFC1`, `#D8D9DA` |
+| Slate baseline | `#475569` (7.58:1 on white; passes 3:1 for graphical marks) |
+| Cloud grey | `#CBD5E1` (1.48:1 on white; decorative volcano background, not a foreground comparison mark) |
 | Sequential teal-to-navy ramp | `#99D8C9`, `#41AE76`, `#2B8CBE`, `#084081` |
 | Pastel schematic container — sky | `#E8F2F8` |
 | Pastel schematic container — sage | `#EDF5EF` |
@@ -19,6 +21,8 @@ other cases choose distinguishable categorical colors of comparable emphasis.
 | Pastel schematic container — neutral grey | `#EFF0F0` |
 | Primary ink | `#231F20` |
 | Connector grey | `#929497` |
+
+On white, `#99D8C9` (1.61:1) and `#41AE76` (2.78:1) fail 3:1; pair light stops with dark end-of-curve text and use darker curve ink (`#2B8CBE` or `#084081`) if needed.
 
 - Use Arial or Helvetica sans-serif, or a disclosed fallback. At final size,
   start around 8–9 pt for labels, 7–8 pt for ticks, and 10–11 pt bold for panel

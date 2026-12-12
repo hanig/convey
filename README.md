@@ -45,13 +45,14 @@ Start a fresh agent session after installing. A host that scans the chosen root 
 
 ## Figure and manuscript outputs
 
-- **Figures:** Deliver matching vector PDF, EPS, and UTF-8 source-data TSV from the actual plotted values, plus a bold-titled, panel-by-panel legend and a PNG preview by default. The [Matplotlib exporter](skills/convey-figure/scripts/export_figure.py) renders a PDF preview and checks embedded PDF fonts with PyMuPDF. EPS validation is structural only; inspect EPS with a working PostScript renderer (such as Ghostscript) before claiming visual equivalence. The [example figure](examples/figure/) passed package validation; EPS appearance was not verified.
+- **Figures:** Deliver matching vector PDF, EPS, and UTF-8 source-data TSV from the actual plotted values, plus a bold-titled, panel-by-panel legend and a PNG preview by default. Use `FigureBindings` with the [Matplotlib exporter](skills/convey-figure/scripts/export_figure.py) for live mark-to-record checks. PyMuPDF renders the PDF preview and checks embedded fonts; Ghostscript plus PyMuPDF enable an optional EPS–PDF visual check. The [example figure](examples/figure/) passed package validation; its EPS appearance was not verified.
+- **Manuscripts:** Use [verify_manuscript.py](skills/convey-manuscript/scripts/verify_manuscript.py) for delivered-source hygiene, cosmetic visible-text diffs, and advisory before/after inventory checks.
 - **Voice:** For user-voice requests, `convey-manuscript` can compose with locally discovered `my-writing-style` and/or `humanize`; otherwise it uses neutral scientific prose. Private samples are not bundled. `python3 -m pytest tests/test_no_private_leak.py -v` checks exact 10-word overlap with locally available personal skill text, including extractable text in example and eval PDFs. The real scan skips if there are no local samples; it does not detect paraphrases, image text, or leakage in Git history.
 
 ## What was measured
 
 In the [paired synthetic evaluation](eval/report.md), both arms met all four briefs. Forced skill context improved canonical figure packaging and the diagram key, with no overall winner: the baseline was stronger in some comparisons and replicate displays, numerical fidelity was mostly tied, and the treated rebuttal retained internal editing comments in its Markdown. All three skill-only small edits preserved scope. This was one case per arm per task, not a general performance estimate.
 
-Separate [live host tests](docs/verification.md) found all four skills on Lor and Claude Code, scored routing intent at 12/12 and 11/12 respectively, and observed one skill-body invocation on each. Other hosts were not tested.
+Separate [live host tests](docs/verification.md) used v1: Lor scored 12/12 on routing and completed 4/4 unaided end-to-end tasks; Claude Code and Codex CLI each scored 11/12 on routing and passed 4/4 skill-body probes; OpenCode passed 1/1 figure smoke probe. Cursor Agent was blocked; Gemini CLI, Antigravity, and `pi` were untested. The v1.1–v1.5 changes have not been re-benchmarked in a paired A/B.
 
 See [Upstream design sources](UPSTREAM.md), [third-party notices](THIRD_PARTY.md), and [preserved license texts](LICENSES/) for provenance and redistribution notices.

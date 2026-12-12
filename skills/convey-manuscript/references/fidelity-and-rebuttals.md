@@ -17,13 +17,18 @@
 | Confirmatory vs. exploratory vs. descriptive | Name the prespecified outcome and analysis for a confirmatory result and disclose deviations. Label post hoc choices as exploratory. Keep descriptive summaries separate from confirmatory inference. |
 | Binary outcome | Report events and denominators by group for the same population and time point. When called for, give absolute and relative effects with uncertainty. Distinguish risk differences (percentage points), risk ratios, and odds ratios; do not infer absolute risk from a relative effect without baseline risk. |
 
+## Preparatory triage (internal — do not paste into the response)
+
+Classify each request as scientific, statistical, editorial, or unsupported. Identify the affected claim or result and resolve evidence conflicts before writing. For scientific or statistical requests, check the design, analysis, and displays; for editorial requests, clarify without changing the claim; for unsupported requests, identify the premise or evidence gap.
+
 ## Point-by-point rebuttal
 
+```markdown
 > **Reviewer [number], comment [number]:** [Verbatim comment]
 
-- **Triage (internal):** Scientific, statistical, editorial, or unsupported. What claim or result is at issue? What evidence or source conflict must be resolved before the response can be written? For scientific and statistical requests, check the design, analysis, and relevant displays; for editorial requests, preserve the claim while improving clarity. For unsupported requests, identify the premise or evidence gap.
 - **Response:** Answer the concern directly. If the request is supported and the work is complete, state the result and the specific change. Otherwise correct the premise, explain the limitation, or specify what is still pending without suggesting it has been done.
 - **Location:** Give the actual section, figure/panel, or verified line numbers for the change. If unchanged, say so and give the reason.
+```
 
 ## Verb ladder and claim consistency
 
