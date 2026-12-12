@@ -73,7 +73,10 @@ def test_indented_blocks_exempt_comments_and_paths_until_dedent(verifier):
     assert verifier.visible_tokens("    <!-- literal -->\n") == ["<!--", "literal", "-->"]
 
 
-@pytest.mark.parametrize("block", ["# Results", "  ### Results", "---", "***", "___"])
+@pytest.mark.parametrize("block", [
+    "# Results", "  ### Results", "---", "***", "___", "Results\n=======", "Results\n-------",
+    "~~~\ncode\n~~~", "```\ncode\n```",
+])
 def test_indented_code_can_start_immediately_after_nonparagraph_block(verifier, block):
     assert not verifier.check_hygiene(f"{block}\n    <!-- example -->\n")
 
@@ -85,6 +88,16 @@ def test_indentation_does_not_exempt_paragraph_or_list_continuation(verifier):
             "<!-- outside the list -->\n\n"
             "A new top-level paragraph\n\n    <!-- separate code block after dedent -->\n")
     assert [hit.line for hit in verifier.check_hygiene(text)] == [2, 7, 11]
+
+
+def test_literal_setext_marker_does_not_close_a_nonexistent_paragraph(verifier):
+    text = "=======\n    <!-- belongs to paragraph -->\n"
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(2, "html_comment")]
+
+
+def test_indented_code_after_standalone_multiline_comment(verifier):
+    text = "<!-- whole\nblock -->\n    <!-- literal code example -->\n"
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "html_comment")]
 
 
 def test_comment_can_contain_fence_like_source(verifier):
@@ -114,10 +127,11 @@ def test_local_paths(verifier):
     assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path"), (2, "local_path")]
 
 
-def test_home_path_username_can_have_a_space(verifier):
-    text = ("Data: /Users/Jane Doe/private/data.csv\n"
+@pytest.mark.parametrize("name", ["Jane Doe", "Mary Jane Watson", "Élodie van de Meer"])
+def test_home_path_username_can_have_multiple_words(verifier, name):
+    text = (f"Data: /Users/{name}/private/data.csv\n"
             "The endpoint /Users/Jane is documented in the API; n/a otherwise.\n"
-            "URL: https://example.org/home/Jane Doe/public/data.csv\n")
+            f"URL: https://example.org/home/{name}/public/data.csv\n")
     assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path")]
 
 

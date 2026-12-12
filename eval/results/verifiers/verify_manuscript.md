@@ -1,6 +1,6 @@
 # C8: manuscript verifier acceptance
 
-The checker found both known leaked HTML comments in one archived rebuttal. It raised no false flags on the 10 checked artifacts, including the reviewer reply with a revision phrase and the public rebuttal. All 15 seeded checks passed.
+The checker found both known leaked HTML comments in one archived rebuttal. It raised no false flags on the 10 checked artifacts, including the reviewer reply with a revision phrase and the public rebuttal. All 18 seeded checks passed.
 
 | Level | Known positives | True positives | False flags | Missed in scope | Unexamined |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -11,6 +11,6 @@ The checker found both known leaked HTML comments in one archived rebuttal. It r
 
 **Seeds:** Injected comment, local path and Results revision narration all failed hygiene. The same phrase in a Rebuttal section and literals in code passed. The cosmetic check accepted formatting-only changes and rejected a changed number. The inventory preserved `−0.42` → `−0.43` with U+2212 and reported no multiset change when group values were swapped, while explicitly warning that this does not establish semantic or group-assignment preservation.
 
-Review seeds covered indented code (including immediately after a heading), an escaped comment opener, Unicode and space-containing usernames in local paths, and a “Reply to Reviewers” heading.
+Review seeds covered indented code (including immediately after ATX and Setext headings or a closed fence), an escaped comment opener, Unicode and multi-word usernames in local paths, and a “Reply to Reviewers” heading.
 
-**Checker:** Git blob `8da91c8b36ebfbc34c55f3fe82d50dcb1e720452`; Python 3.12.14. The [machine-readable report](verify_manuscript.json) records the checker and corpus SHA-256 hashes, opaque artifact IDs, finding locations, and seed results without source excerpts or private paths.
+**Checker:** Git blob `d31b057966cba4105a450c980ea6661b85d1e4a8`; Python 3.12.14. The [machine-readable report](verify_manuscript.json) records the checker and corpus SHA-256 hashes, opaque artifact IDs, finding locations, and seed results without source excerpts or private paths.

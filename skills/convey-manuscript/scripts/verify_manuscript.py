@@ -59,7 +59,7 @@ _BLOCK_BREAK = (
 )
 _PATH_WORD = r"""[^\s/\\"'`<>()\[\]{},;:]+"""
 _LOCAL_PATH = re.compile(
-    rf"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/{_PATH_WORD}(?: {_PATH_WORD})?/"
+    rf"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/{_PATH_WORD}(?: {_PATH_WORD})*/"
 )
 _ATX = re.compile(r"^[ ]{0,3}(#{1,6})(?:[ \t]+|$)(.*)$")
 _SETEXT = re.compile(r"^[ ]{0,3}(=+|-+)[ \t]*$")
@@ -172,16 +172,20 @@ def _list_content_indent(text: str, start: int, width: int) -> int:
                 return content_indent
         indent = len(_INDENT.match(line)[0].expandtabs(4))
         paragraph_indent = min(paragraph_indent, indent)
-        if re.match(_BLOCK_BREAK, line) or _THEMATIC.fullmatch(line) or line.lstrip().startswith("<!--"):
+        if (re.match(_BLOCK_BREAK, line) or _THEMATIC.fullmatch(line) or _SETEXT.fullmatch(line)
+                or line.lstrip().startswith("<!--")):
             width = paragraph_indent
     return 0
 
 
+def _paragraph_after(line: str, in_paragraph: bool) -> bool:
+    line = line.rstrip("\r")
+    # A Setext underline only terminates an existing paragraph; bare '=' is prose.
+    return bool(line.strip() and not (_ATX.match(line) or _THEMATIC.fullmatch(line)
+                                      or (in_paragraph and _SETEXT.fullmatch(line))))
+
+
 def _indented_region(text: str, start: int) -> _Region | None:
-    if start:
-        previous = _preceding_line(text, start)[1].rstrip("\r")
-        if previous.strip() and not (_ATX.match(previous) or _THEMATIC.fullmatch(previous)):
-            return None  # An indented code block cannot interrupt a paragraph.
     width = len(_INDENT.match(text, start)[0].expandtabs(4))
     required = 4 + _list_content_indent(text, start, width)
     if width < required:
@@ -216,6 +220,7 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
     regions = []
     pos = 0
     inline_end, quote_prefix = 0, ""
+    paragraph_cursor, in_paragraph = 0, False
     events = _TEX_EVENTS if latex else _EVENTS
     while match := events.search(text, pos):
         start, pos = match.span()
@@ -235,6 +240,12 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
         elif match["fence"]:
             region = _fenced_region(text, match)
         elif match["indented"]:
+            # Advance only through complete lines outside already consumed blocks.
+            while (end := text.find("\n", paragraph_cursor, start)) >= 0:
+                in_paragraph = _paragraph_after(text[paragraph_cursor:end], in_paragraph)
+                paragraph_cursor = end + 1
+            if in_paragraph:
+                continue  # An indented code block cannot interrupt a paragraph.
             region = _indented_region(text, start)
             if region is None:
                 continue
@@ -258,6 +269,15 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
             region = _Region(start, close.end(), "code", visible)
         regions.append(region)
         pos = region.end
+        if not latex:
+            if region.kind == "fence":
+                paragraph_cursor, in_paragraph = pos, False
+            elif region.kind == "comment":
+                line_start = text.rfind("\n", 0, start) + 1
+                if re.fullmatch(r"[ ]{0,3}", text[line_start:start]):
+                    # A standalone HTML comment is a block, even if it spans lines.
+                    newline = text.find("\n", pos)
+                    paragraph_cursor, in_paragraph = (len(text) if newline < 0 else newline + 1), False
     return regions
 
 
