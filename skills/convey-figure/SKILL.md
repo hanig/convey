@@ -5,6 +5,7 @@ description: >-
   (including Matplotlib schematic panels), and exports PDF, EPS, and source-data TSV.
   Not for standalone diagrams (convey-illustration), interactive HTML
   (convey-interactive), or manuscript and reviewer-response prose (convey-manuscript).
+compatibility: Python >=3.10, Matplotlib >=3.10 (3.11+ recommended), PyMuPDF optional, Ghostscript optional
 ---
 
 # Publication figures
@@ -76,6 +77,7 @@ See [extended archetype recipes](references/arc-style.md#extended-archetype-reci
   Build `rows` from the same values as the figure, not pixels. See the export
   script's docstring for the schema and `python scripts/export_figure.py --validate
   <stem> --panels A,B` for checking an existing package.
+- Use `FigureBindings` with `strict=True` to require verified mark-to-record coverage; Ghostscript and PyMuPDF enable optional EPS–PDF visual diffing.
 - Default to opaque colors and use `tint()` for opaque pastels. If transparency
   is scientifically essential, deliver a PDF with alpha plus an opaque EPS
   equivalent, or rasterize the affected whole axes together in EPS and disclose

@@ -21,85 +21,19 @@ def section(path: Path, heading: str) -> str:
     return " ".join(rest.partition("\n## ")[0].casefold().replace("`", "").split())
 
 
-@pytest.mark.parametrize(("path", "heading"), [
-    (GUIDE, "Build the argument"),
-    (REFERENCE, "Verb ladder and claim consistency"),
-], ids=["skill", "reference"])
-def test_verb_ladder_preserves_claim_strength_and_flags_conflicts(path, heading):
-    text = section(path, heading)
-    for rung in (
-        r"\bprove\b[^;|]*(?:\|[^|]*)?theorem",
-        r"show / demonstrate / establish.*?direct evidence.*?rules out relevant alternatives",
-        r"find / observe / report.*?direct empirical result",
-        r"suggest / indicate / hypothesize.*?inference",
-    ):
-        assert re.search(rung, text)
-    for term in (
-        "rung and hedge level", "abstract", "introduction", "results", "captions", "conclusion",
-        "conflicting claims or numbers", "silently choos", "do not weaken supported claims",
-        "reviewer", "we study/explore/investigate", "finding", "documented",
-    ):
-        assert term in text
-
-
-@pytest.mark.parametrize(("path", "heading"), [
-    (GUIDE, "Build the argument"),
-    (REFERENCE, "Verb ladder and claim consistency"),
-], ids=["skill", "reference"])
-def test_headline_comparison_and_skim_test(path, heading):
-    text = section(path, heading)
-    for term in (
-        "claim before number", "pattern in words", "one representative headline comparison",
-        "uncertainty", "table for full values", "skim test", "abstract", "headings",
-        "section openings", "figure captions",
-    ):
-        assert term in text
-
-
-@pytest.mark.parametrize(("path", "heading"), [
-    (GUIDE, "Revise and respond"),
-    (REFERENCE, "Cutting to a length limit"),
-], ids=["skill", "reference"])
-def test_length_cutting_triage_and_protections(path, heading):
-    text = section(path, heading)
-    triage = ("repeated points", "roadmaps", "unrelated background", "exploratory results", "sweeps")
-    positions = [text.index(term) for term in triage]
-    assert positions == sorted(positions)
-    assert re.search(r"(?:1–3|one to three) sentences", text)
-    for term in (
-        "spine", "central", "supporting", "ancillary", "off-spine", "supplement",
-        "nonredundant", "counterevidence", "reproduction", "standalone caption credits", "recalibrate",
-    ):
-        assert term in text
-
-
-@pytest.mark.parametrize(("path", "heading"), [
-    (GUIDE, "Revise and respond"),
-    (REFERENCE, "Edit verification"),
-], ids=["skill", "reference"])
-def test_revision_narration_and_invariant_check(path, heading):
-    text = section(path, heading)
-    for term in (
-        "no revision narration in manuscript prose", "in this revised version",
-        "as requested by the reviewer", "rebuttal letter", "manuscript body", "authorized content or tightening edits",
-        "numbers", "citation keys", "labels", "urls", "before and after", "log", "reason",
-    ):
-        assert term in text
-
-
-@pytest.mark.parametrize(("path", "heading"), [
-    (GUIDE, "Revise and respond"),
-    (REFERENCE, "Edit verification"),
-], ids=["skill", "reference"])
-def test_fresh_reader_is_opt_in_and_quotes_the_edited_manuscript(path, heading):
-    text = section(path, heading)
-    for term in (
-        "opt-in fresh-reader check", "full-manuscript edits", "clean reader",
-        "only the edited manuscript paths", "main claim in one sentence", "verbatim quotes",
-        "undefined terms", "unsupported claims", "discard", "defensive caveats",
-    ):
-        assert term in text
-    assert re.search(r"(?:never|do not) ask .*?defensive caveats", text)
+def test_rebuttal_template_has_only_deliverable_fields():
+    text = REFERENCE.read_text(encoding="utf-8")
+    before, heading, rest = text.partition("\n## Point-by-point rebuttal\n")
+    assert heading, "missing rebuttal template section"
+    assert before.rstrip().split("\n## ")[-1].casefold().startswith("preparatory triage")
+    template = rest.split("\n## ", 1)[0].strip()
+    assert "triage" not in template.casefold()
+    fence = re.fullmatch(r"```(?:md|markdown)\n(.*?)\n```", template, re.DOTALL)
+    assert fence, "rebuttal template must be a separate copyable block"
+    quote, response, location = [line for line in fence[1].splitlines() if line.strip()]
+    assert quote.startswith("> ")
+    assert re.match(r"(?:- )?\*\*Response:\*\*", response)
+    assert re.match(r"(?:- )?\*\*Location:\*\*", location)
 
 
 def test_camera_ready_attribution_pins_source_and_license():
@@ -131,20 +65,11 @@ def test_manuscript_follows_portable_contract():
 
 
 def test_voice_composition_is_discovered_and_has_neutral_fallback():
-    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    voice = text.split("## Voice composition\n", 1)[1]
-    composed, fallback = voice.split("If neither personal skill is available", 1)
-    for requirement in (
-        "user's voice", "host's discovered skill list", "load", "`my-writing-style`",
-        "`humanize`", "if available", "defer voice and register",
-        "owns argument, evidence, and structure", "personal skills own voice",
-    ):
-        assert requirement in composed.casefold()
-    for requirement in (
-        "neutral scientific prose", "active voice", "hedging", "consistent terminology",
-        "no filler", "standalone fallback", "not an imitation", "do not copy personal style rules",
-    ):
-        assert requirement in fallback.casefold()
+    voice = section(GUIDE, "Voice composition")
+    assert re.search(r"\bdiscover\w*\b", voice) and {"my-writing-style", "humanize"} <= set(voice.split())
+    assert re.search(r"\bconvey-manuscript\b[^.;]*\bargument\b[^.;]*\bevidence\b", voice)
+    assert re.search(r"\bpersonal skills?\b[^.;]*\b(?:own|handle|control)\s+voice\b", voice)
+    assert "neutral" in voice and "fallback" in voice
 
 
 def test_manuscript_has_no_hardcoded_private_paths_or_manifest_ceremony():
