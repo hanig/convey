@@ -266,6 +266,18 @@ def test_verifier_trace_scoped_to_task_and_installed_path(tmp_path, runner, task
         assert receipt["evidence"]["observed_tool"] in {str(figure), str(manuscript)}
 
 
+def test_unhashable_trace_types_are_ignored(runner):
+    scores = runner.graders.result()
+    claude = runner.HostAdapter("claude")
+    assert claude.observe(b'{"type": []}\n', scores, True, "T1") is None
+    assert claude.observe(jsonl({"type": "assistant", "message": {"content": [{"type": []}]}}),
+                          scores, True, "T1") is None
+    codex = runner.HostAdapter("codex")
+    assert codex.observe(jsonl({"type": "item.completed", "item": {"type": [], "exit_code": 0}}),
+                         scores, True, "T1") is None
+    assert scores == runner.graders.result()
+
+
 def test_claude_trace_with_missing_tool_ids_does_not_crash_or_inflate_adoption(tmp_path, runner):
     root = tmp_path / "installed"
     script = put(root / "convey-figure/scripts/export_figure.py", "# pinned script\n")
@@ -342,6 +354,24 @@ def test_html_only_resource_network_urls_motion_and_runtime(tmp_path, runner):
     assert assets["status"] == "fail" and assets["evidence"]["external_css_urls"] == 1
     assert {hit["element"] for hit in assets["evidence"]["external_asset_elements"]} == {"script[src]", "link[href]"}
     assert scores["runtime_js_behavior"].startswith("unverified")
+
+
+@pytest.mark.parametrize(("source", "status"), [
+    ("<style>p { transition: none; }</style>", "not applicable"),
+    ('<p style="animation: NONE !important">Still</p>', "not applicable"),
+    ("<style>p { transition: opacity 1s; }</style>"
+     "<script>matchMedia('(prefers-reduced-motion: reduce)')</script>", "unverified"),
+    ("<style>p { transition: none; animation: move 2s; }</style>"
+     "<p>prefers-reduced-motion</p>", "fail"),
+    ("<style>p { transition: opacity 1s; }"
+     "@media (prefers-reduced-motion: reduce) {p {transition: none;}}</style>", "pass"),
+])
+def test_html_reduced_motion_distinguishes_no_ops_and_runtime_checks(tmp_path, runner, source, status):
+    report = runner._grader("html").grade_html(put(tmp_path / "page.html", source))
+    reduced = report[runner.graders.INTEGRITY]["reduced_motion"]
+    assert reduced["status"] == status
+    if status == "unverified":
+        assert "cannot execute JavaScript" in reduced["evidence"]
 
 
 def test_noncanonical_numeric_tsv_is_penalized_only_in_convey_compliance(tmp_path, runner):

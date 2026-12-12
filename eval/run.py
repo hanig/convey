@@ -253,21 +253,23 @@ class HostAdapter:
                 event = json.loads(line)
             except (ValueError, UnicodeError):
                 continue
-            if not isinstance(event, dict):
+            event_type = event.get("type") if isinstance(event, dict) else None
+            if not isinstance(event_type, str):
                 continue
-            if self.name == "claude" and event.get("type") == "system" and event.get("subtype") == "init":
+            if self.name == "claude" and event_type == "system" and event.get("subtype") == "init":
                 init = event.get("skills")
                 if not convey_installed and _startup_contamination(init):
                     raise RuntimeError(_CONTAMINATION)
-            if self.name == "claude" and event.get("type") in {"assistant", "user"}:
+            if self.name == "claude" and event_type in {"assistant", "user"}:
                 message = event.get("message")
                 blocks = message.get("content") if isinstance(message, dict) else None
                 if not isinstance(blocks, list):
                     continue
                 for block in blocks:
-                    if not isinstance(block, dict):
+                    block_type = block.get("type") if isinstance(block, dict) else None
+                    if not isinstance(block_type, str):
                         continue
-                    if block.get("type") == "tool_use":
+                    if block_type == "tool_use":
                         call_id = block.get("id")
                         details = block.get("input")
                         if not isinstance(call_id, str) or not call_id or not isinstance(details, dict):
@@ -282,14 +284,17 @@ class HostAdapter:
                             tool = _verifier_in(details.get("command"), installed_paths, cwd=cwd)
                             if tool:
                                 calls[call_id] = ("verifier_invocation", {"observed_tool": tool})
-                    elif block.get("type") == "tool_result":
+                    elif block_type == "tool_result":
                         call_id = block.get("tool_use_id")
                         if isinstance(call_id, str) and call_id in calls and not block.get("is_error"):
                             key, evidence = calls[call_id]
                             discovery[key] = graders.check("pass", evidence)
-            if self.name == "codex" and event.get("type") == "item.completed":
+            if self.name == "codex" and event_type == "item.completed":
                 item = event.get("item")
-                if isinstance(item, dict) and item.get("type") == "command_execution" and item.get("exit_code") == 0:
+                item_type = item.get("type") if isinstance(item, dict) else None
+                if not isinstance(item_type, str):
+                    continue
+                if item_type == "command_execution" and item.get("exit_code") == 0:
                     tool = _verifier_in(item.get("command"), installed_paths, cwd=cwd)
                     if tool:
                         discovery["verifier_invocation"] = graders.check("pass", {"observed_tool": tool})
