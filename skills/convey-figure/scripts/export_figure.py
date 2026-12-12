@@ -252,7 +252,7 @@ class FigureBindings:
 
     def __init__(self):
         self._marks = []
-        self._counts = set()
+        self._counts = {}
         self._decorative = set()
         self._schematic_axes = set()
 
@@ -271,14 +271,29 @@ class FigureBindings:
         keys = tuple((panel, series, record, item, quantity) for item in items)
         self._marks.append(_Binding(artist, keys, scalar, axis, transform, rtol, atol))
 
-    def bind_count(self, *, panel, series, item, count_from_observations=True):
-        """Check n against distinct bound observation and undrawn input IDs.
+    def bind_count(self, *, panel, series, item, quantity=None, expected_n=None, count_from_observations=True):
+        """Explicitly check a TSV n; unbound counts only receive schema validation.
 
-        Rows with numeric observation or input items in the same panel/series
-        are checked automatically; False adds no explicit check.
+        Supply an independent expected_n (e.g. animals rather than technical
+        replicates), or count distinct IDs among non-missing input and bound
+        observation rows in this panel/series. In the latter case, quantity
+        restricts the rows used to count. False disables counting IDs.
         """
-        if count_from_observations:
-            self._counts.add((panel, series, item))
+        if expected_n is None and not count_from_observations:
+            return
+        if quantity is not None and (quantity not in QUANTITIES or quantity in ("n", "none")):
+            raise ValueError(f"Invalid sample count quantity {quantity!r}")
+        if expected_n is not None:
+            try:
+                expected_n = Decimal(str(expected_n))
+            except InvalidOperation:
+                raise ValueError("expected_n must be a positive integer") from None
+            if not expected_n.is_finite() or expected_n <= 0 or expected_n != expected_n.to_integral_value():
+                raise ValueError("expected_n must be a positive integer")
+        key = panel, series, item
+        spec = quantity, expected_n
+        if self._counts.setdefault(key, spec) != spec:
+            raise ValueError(f"Conflicting sample count bindings for {key}")
 
     def mark_decorative(self, artist):
         """Exclude an explanatory artist (or bar container) from coverage."""
@@ -315,7 +330,7 @@ def _display_inventory(fig, schematic_panels, bindings):
     from matplotlib.spines import Spine
     from matplotlib.text import Text
 
-    display, missing_only = set(), set()
+    display, non_drawing = set(), set()
     has_visible_text = False
     decorative = bindings._decorative if bindings is not None else set()
     schematic_axes = bindings._schematic_axes if bindings is not None else set()
@@ -323,10 +338,9 @@ def _display_inventory(fig, schematic_panels, bindings):
     def has_points(artist, points):
         if np.isfinite(points).all(axis=1).any():
             return True
-        if np.isnan(points).any():
-            # Explicitly bound missing elements can be checked, but not counted
-            # as drawn marks or used to satisfy the blank-figure check.
-            missing_only.add(artist)
+        if points.size:
+            # Missing coordinate slots require a binding but cannot satisfy the blank check.
+            non_drawing.add(artist)
         return False
 
     def has_geometry(artist):
@@ -373,7 +387,7 @@ def _display_inventory(fig, schematic_panels, bindings):
                 visit(child)
 
     visit(fig)
-    return display, display | missing_only, has_visible_text
+    return display | non_drawing, bool(display), has_visible_text
 
 
 def _view_box(artist):
@@ -549,36 +563,67 @@ def _artist_label(artist):
     return " ".join((type(artist).__name__, *(field for field in fields if field)))
 
 
+def _check_counts(values, expected, matched, bindings):
+    if bindings is None or not bindings._counts:
+        return 0, [], []
+
+    def item_ids(keys, record_type):
+        groups = defaultdict(set)
+        for panel, series, record, item, quantity in keys:
+            if record == record_type:
+                groups[panel, series, quantity].add(item)
+                groups[panel, series, None].add(item)
+        return groups
+
+    observations = item_ids(expected, "observation")
+    bound = item_ids(matched, "observation")
+    inputs = item_ids((key for key, value in values.items() if value is not None and key[4] != "n"), "input")
+    found, unchecked, mismatches = set(), [], []
+    counts_expected = 0
+    for key in sorted(values):
+        panel, series, _, item, quantity = key
+        group = panel, series, item
+        if quantity != "n" or group not in bindings._counts:
+            continue
+        found.add(group)
+        counts_expected += 1
+        sample_quantity, expected_n = bindings._counts[group]
+        if expected_n is not None:
+            if values[key] != expected_n:
+                mismatches.append(f"{key}: TSV n={values[key]} does not match declared expected_n={expected_n}")
+            continue
+        sample_group = panel, series, sample_quantity
+        if bound[sample_group] != observations[sample_group]:
+            unchecked.append(key)
+            continue
+        actual = len(bound[sample_group] | inputs[sample_group])
+        if values[key] != actual:
+            mismatches.append(f"{key}: expected n={values[key]}, found {actual} distinct observation/input IDs")
+    for key in sorted(bindings._counts.keys() - found):
+        mismatches.append(f"{key}: no quantity=n record in the TSV")
+    return counts_expected, unchecked, mismatches
+
+
 def _mark_coverage(values, *, fig=None, bindings=None):
     expected = {key: value for key, value in values.items()
                 if value is not None and key[2] not in _NON_DISPLAY_RECORDS and key[4] != "n"}
     missing_records = {key for key, value in values.items()
                        if value is None and key[2] not in _NON_DISPLAY_RECORDS}
-    observations, inputs = defaultdict(set), defaultdict(set)
-    for panel, series, record, item, _ in expected:
-        if record == "observation":
-            observations[panel, series].add(item)
-    for (panel, series, record, item, quantity), value in values.items():
-        if record == "input" and quantity != "n" and value is not None:
-            inputs[panel, series].add(item)
-    count_rows = {key: value for key, value in values.items()
-                  if key[2] not in _NON_DISPLAY_RECORDS and key[4] == "n"}
-    counts = {key for key in count_rows if observations[key[:2]] or inputs[key[:2]]}
     panel_types = defaultdict(set)
     for panel, _, record, _, _ in values:
         panel_types[panel].add(record)
     schematic_panels = {panel for panel, records in panel_types.items() if records == {"schematic"}}
     schematic_only = panel_types.keys() == schematic_panels
 
-    display, bindable, has_visible_text = set(), set(), False
+    display, has_drawable_geometry, has_visible_text = set(), False, False
     if fig is not None:
         if bindings is not None and bindings._marks:
             # Finalize layout and aspect before testing transformed marker footprints.
             fig.draw_without_rendering()
-        display, bindable, has_visible_text = _display_inventory(fig, schematic_panels, bindings)
+        display, has_drawable_geometry, has_visible_text = _display_inventory(fig, schematic_panels, bindings)
 
     bound, claimed_artists, checked, matched, missing_matched = set(), set(), set(), set(), set()
-    mismatches, unsupported, unchecked_counts = [], [], []
+    mismatches, unsupported = [], []
     if bindings is not None:
         import numpy as np
 
@@ -589,7 +634,7 @@ def _mark_coverage(values, *, fig=None, bindings=None):
             for key in binding.keys:
                 if key not in expected and key not in missing_records:
                     mismatches.append(f"{key}: no plotted numeric or missing record in the TSV")
-            geometry = _binding_geometry(binding, artists) if artists and all(a in bindable for a in artists) else None
+            geometry = _binding_geometry(binding, artists) if artists and all(a in display for a in artists) else None
             if geometry is None:
                 unsupported.append(f"{binding.keys[0]}: {type(binding.artist).__name__} / {binding.axis} "
                                    "has no supported visible encoding in this figure")
@@ -627,27 +672,10 @@ def _mark_coverage(values, *, fig=None, bindings=None):
                 else:
                     matched.add(key)
 
-        found_counts = set()
-        for key in count_rows:
-            if (key[0], key[1], key[3]) in bindings._counts:
-                counts.add(key)
-                found_counts.add((key[0], key[1], key[3]))
-        for key in sorted(bindings._counts - found_counts):
-            mismatches.append(f"{key}: no quantity=n record in the TSV")
+    counts_expected, unchecked_counts, count_mismatches = _check_counts(values, expected, matched, bindings)
+    mismatches.extend(count_mismatches)
 
-    matched_items = defaultdict(set)
-    for panel, series, record, item, _ in matched:
-        if record == "observation":
-            matched_items[panel, series].add(item)
-    for key in sorted(counts):
-        if bindings is None or matched_items[key[:2]] != observations[key[:2]]:
-            unchecked_counts.append(key)
-            continue
-        actual = len(matched_items[key[:2]] | inputs[key[:2]])
-        if count_rows[key] != actual:
-            mismatches.append(f"{key}: expected n={count_rows[key]}, found {actual} distinct observation/input IDs")
-
-    if fig is not None and expected and not (display or has_visible_text or mismatches):
+    if fig is not None and expected and not (has_drawable_geometry or has_visible_text or mismatches):
         raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist or non-empty text")
 
     unbound_records = sorted(expected.keys() - bound)
@@ -664,7 +692,7 @@ def _mark_coverage(values, *, fig=None, bindings=None):
         "status": status, "expected": len(expected), "bound": len(bound), "checked": len(checked),
         "mismatched": len(mismatches), "unbound_records": len(unbound_records),
         "unbound_artists": len(unbound_artists), "unsupported": len(unsupported),
-        "counts_expected": len(counts), "counts_checked": len(counts) - len(unchecked_counts),
+        "counts_expected": counts_expected, "counts_checked": counts_expected - len(unchecked_counts),
         "missing_checked": len(missing_matched), "verified_missing_record_keys": sorted(missing_matched),
         "mismatches": mismatches, "unbound_record_keys": unbound_records,
         "unbound_artist_labels": unbound_artists, "unsupported_bindings": unsupported,

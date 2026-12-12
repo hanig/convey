@@ -55,7 +55,7 @@ def plot_measurement(ax, panel, index, unit, ylabel, ymax, ticks, bindings):
         mean_line = ax.hlines(average, x - .24, x + .24, color="#231F20", linewidth=1.2)
         bindings.bind(mean_line, panel=panel, series=name, items="arithmetic-mean", quantity="mean",
                       axis="segments_y", record="summary")
-        bindings.bind_count(panel=panel, series=name, item="arithmetic-mean")
+        bindings.bind_count(panel=panel, series=name, item="arithmetic-mean", quantity="y")
         for item, value in zip(items, values):
             rows.append(row(panel, name, "observation", item, "y", value,
                             unit, "same tile ID in B and C"))

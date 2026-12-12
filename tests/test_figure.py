@@ -500,6 +500,7 @@ def test_partial_coverage_counts_all_source_rows_and_artists(tmp_path, strict):
             bindings.bind(point, panel="B", series="method", items=item, quantity="y")
         rows.append(row(record="observation", item=item, quantity="y", value=value))
     rows.append(row(record="stat", quantity="n", value=20))
+    bindings.bind_count(panel="B", series="method", item="dataset", quantity="y")
     args = fig, tmp_path / "partial", rows, "B"
     if strict:
         with pytest.raises(ValueError, match="coverage incomplete: 19/20 checked"):
@@ -534,6 +535,7 @@ def test_extra_mark_requires_binding_or_explicit_decoration(tmp_path):
 
 def test_input_and_equivalent_duplicate_rows_do_not_add_display_obligations(tmp_path):
     fig, _, bindings, rows = two_observations()
+    bindings.bind_count(panel="B", series="Slow", item="average", quantity="y")
     rows.extend([row(series="Slow", record="input", item="slow-1", quantity="y", value=100),
                  dict(rows[0], value="2.0"), dict(rows[3], value=2)])
     report = export.export_figure(fig, tmp_path / "input", rows, "B", bindings=bindings,
@@ -547,6 +549,7 @@ def test_count_includes_99_undrawn_input_items_and_one_bound_observation(tmp_pat
     bindings = export.FigureBindings()
     point = ax.scatter([0], [0.42])
     bindings.bind(point, panel="B", series="method", items="item-0", quantity="y")
+    bindings.bind_count(panel="B", series="method", item="dataset", quantity="y")
     rows = [row(record="observation", item="item-0", quantity="y", value=0.42),
             row(record="stat", quantity="n", value=100)]
     rows.extend(row(record="input", item=f"item-{i}", quantity="y", value=i) for i in range(1, 100))
@@ -561,6 +564,7 @@ def test_na_input_is_not_a_sample_for_summary_count(tmp_path):
     bindings = export.FigureBindings()
     summary, = ax.plot([0], [5], "o")
     bindings.bind(summary, panel="B", series="method", items="dataset", quantity="mean", record="summary")
+    bindings.bind_count(panel="B", series="method", item="dataset", quantity="y")
     rows = [row(value=5), row(record="stat", quantity="n", value=1),
             row(record="input", item="a", quantity="y", value=5),
             row(record="input", item="b", quantity="y", value="NA", note="missing")]
@@ -584,14 +588,53 @@ def test_summary_without_observation_or_input_items_has_no_automatic_count_check
         export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
 
 
-@pytest.mark.parametrize("explicit", [False, True])
-def test_observation_id_count_is_verified(tmp_path, explicit):
+def test_observation_id_count_is_only_verified_when_requested(tmp_path):
     fig, _, bindings, rows = two_observations()
-    if explicit:
-        bindings.bind_count(panel="B", series="Slow", item="average")
     rows[-1]["value"] = 3
+    args = fig, tmp_path / "unbound-n", rows, "B"
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["counts_expected"] == report["counts_checked"] == 0
+    bindings.bind_count(panel="B", series="Slow", item="average")
     with pytest.raises(ValueError, match="expected n=3, found 2 distinct observation/input IDs"):
-        export.export_figure(fig, tmp_path / "wrong-n", rows, "B", bindings=bindings)
+        export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+
+
+def test_technical_replicates_can_have_a_smaller_independent_sample_count(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    items = [f"mouse-{mouse}-tile-{tile}" for mouse in range(1, 4) for tile in (1, 2)]
+    point_values = [2, 3, 3, 4, 4, 5]
+    points = ax.scatter(range(6), point_values)
+    bindings.bind(points, panel="B", series="method", items=items, quantity="y")
+    rows = [row(record="observation", item=item, quantity="y", value=value)
+            for item, value in zip(items, point_values)]
+    rows.append(row(record="stat", quantity="n", value=3, unit="mice"))
+    args = fig, tmp_path / "technical-replicates", rows, "B"
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == 6 and report["counts_checked"] == 0
+    bindings.bind_count(panel="B", series="method", item="dataset", expected_n=3)
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["counts_expected"] == report["counts_checked"] == 1
+    rows[-1]["value"] = 6
+    with pytest.raises(ValueError, match="TSV n=6 does not match declared expected_n=3"):
+        export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+
+
+def test_quantity_specific_count_excludes_missing_inputs_for_that_quantity(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    summary, = ax.plot([0], [3], "o")
+    bindings.bind(summary, panel="B", series="method", items="dataset", quantity="mean", record="summary")
+    rows = [row(value=3), row(record="stat", quantity="n", value=2)]
+    for item, x, y in (("a", 1, 2), ("b", 2, 4), ("c", 3, "NA")):
+        rows.extend([row(record="input", item=item, quantity="x", value=x),
+                     row(record="input", item=item, quantity="y", value=y, note="missing" if y == "NA" else "")])
+    args = fig, tmp_path / "multivariable", rows, "B"
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["counts_expected"] == report["counts_checked"] == 0
+    bindings.bind_count(panel="B", series="method", item="dataset", quantity="y")
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["counts_expected"] == report["counts_checked"] == 1
 
 
 def test_schematic_axes_tag_and_strict_unverified(tmp_path):
@@ -869,6 +912,26 @@ def test_missing_line_and_scatter_elements_are_verified(tmp_path, artist_kind):
     report = export.export_figure(fig, tmp_path / "missing", rows, "B", bindings=bindings,
                                   strict=True, render_png=False)["mark_to_record"]
     assert report["status"] == "passed" and report["checked"] == report["missing_checked"] == 1
+
+
+@pytest.mark.parametrize("kind", ["scatter", "line"])
+def test_unbound_all_nan_artist_prevents_strict_coverage(tmp_path, kind):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    point = ax.scatter([0], [1])
+    bindings.bind(point, panel="B", series="method", items="present", quantity="y")
+    rows = [row(record="observation", item="present", quantity="y", value=1),
+            row(record="observation", item="absent", quantity="y", value="NA", note="missing")]
+    args = fig, tmp_path / "nan-artist", rows, "B"
+    # A missing TSV row need not have a corresponding artist at all.
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["missing_checked"] == 0
+    missing_artist = ax.scatter([1], [np.nan]) if kind == "scatter" else ax.plot([1], [np.nan], "o")[0]
+    with pytest.raises(ValueError, match="coverage incomplete: .*1 unbound artists"):
+        export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+    bindings.mark_decorative(missing_artist)
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["unbound_artists"] == 0
 
 
 @pytest.mark.parametrize("kind", ["AxesImage", "FigureImage", "BboxImage"])
