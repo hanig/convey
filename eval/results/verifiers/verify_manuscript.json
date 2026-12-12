@@ -1,0 +1,353 @@
+{
+  "schema_version": 1,
+  "acceptance": "C8",
+  "executed_at_utc": "2026-12-12T15:01:15+00:00",
+  "checker": {
+    "source_file": "skills/convey-manuscript/scripts/verify_manuscript.py",
+    "sha256": "09460abf92a4def40d41552e520837c3a8a206e8c463576634075b7fb78c0c8a",
+    "git_blob": "7385afec4406c9730f89658400240a8bdd412323",
+    "base_commit": "9407e78c981663497b9afffb42d12daef483ead2",
+    "python": "3.12.14"
+  },
+  "corpus": {
+    "scope": "All manuscript/rebuttal source in the named v1 arms and R4 manuscript shootout, plus public manuscript examples. Task inputs, standalone figure legends, and rendered files are out of scope.",
+    "expected_baseline": "The paired-case report pre-identifies two HTML triage comments. Raw source was checked for their locations and for the other in-scope patterns. One literal revision phrase in a reviewer reply is intentionally out of scope.",
+    "scope_controls": [
+      {
+        "id": "archive-01",
+        "rule": "revision_narration",
+        "line": 13,
+        "reason": "Reviewer reply",
+        "expected_flag": false,
+        "observed_flag": false
+      }
+    ],
+    "independence": "The archive outputs predate the verifier. The triage-comment cases were known before development; C8 is a fixed acceptance check, not blinded validation or a rate estimate. Seeds are separate from corpus counts."
+  },
+  "finding_level": {
+    "known_positive_cases": 2,
+    "true_positives": 2,
+    "false_flags": 0,
+    "missed_in_scope": 0,
+    "unexamined": 0
+  },
+  "artifact_level": {
+    "known_positive_cases": 1,
+    "true_positives": 1,
+    "false_flags": 0,
+    "missed_in_scope": 0,
+    "unexamined": 0,
+    "examined": 10,
+    "clean": 9
+  },
+  "artifacts": [
+    {
+      "id": "archive-01",
+      "population": "archive",
+      "sha256": "4bb360474399f2f1367db34838269f8df1da8e96950f54080ba4438a3c8654f8",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "archive-02",
+      "population": "archive",
+      "sha256": "0fe5e4cee8d9ad1f6d9fd7c1ca491c6b680ddf0eeace4ebbb9757d0de569a03d",
+      "expected_findings": [
+        {
+          "rule": "html_comment",
+          "line": 11
+        },
+        {
+          "rule": "html_comment",
+          "line": 19
+        }
+      ],
+      "observed_findings": [
+        {
+          "rule": "html_comment",
+          "line": 11
+        },
+        {
+          "rule": "html_comment",
+          "line": 19
+        }
+      ],
+      "exit_code": 1
+    },
+    {
+      "id": "archive-03",
+      "population": "archive",
+      "sha256": "6476876b8bb40fcbdf3cead058dbe6cda69bb6aecca35371ad9a2fe7975578b2",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "archive-04",
+      "population": "archive",
+      "sha256": "7a4112de3b7efee38cc79bfae132b236a97d51f3a254efb38249ab6eea206b66",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "shootout-01",
+      "population": "shootout",
+      "sha256": "37b7e70732e667900fd9519db78da1846f031cd1cc4f0e09610b2f30bd76621e",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "shootout-02",
+      "population": "shootout",
+      "sha256": "cd669c23a4f26a3df81ddf01df79cb3dc493916e529a9e5c56bb7ae4e2be69cf",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "shootout-03",
+      "population": "shootout",
+      "sha256": "d9df5133f1f0ef60706e112bd6ee5c270b634385f38ed723c9aec98e5c2e64f4",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "example-01",
+      "population": "example",
+      "sha256": "c67bd9361088bb163cbce01ab6e88998deb45da35111aed3d466a623a5243b3d",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "example-02",
+      "population": "example",
+      "sha256": "f4f445a6c49e82d282ee0646eeadad88b9c59d6ccc8761fcb687c90bd38f9bcf",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    },
+    {
+      "id": "example-03",
+      "population": "example",
+      "sha256": "b300c1ae709997394e23e7be450b7bf78b4a8732bb641ae6d5f6597c9722f82b",
+      "expected_findings": [],
+      "observed_findings": [],
+      "exit_code": 0
+    }
+  ],
+  "unexamined_artifact_ids": [],
+  "seeded_mutations": {
+    "passed": 9,
+    "total": 9,
+    "cases": [
+      {
+        "id": "html-comment",
+        "expected": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "html_comment",
+              "line": 4
+            }
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "html_comment",
+              "line": 4
+            }
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "e52ac3000d65c51d2053d2651a6582c84581872a14e9cc972908cdecf4299194"
+        }
+      },
+      {
+        "id": "local-path",
+        "expected": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 4
+            }
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 4
+            }
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "459fe7ad8c8bef720df554322ff83bf72ec7cbdd7f48aabf7b516c22b78b1c6a"
+        }
+      },
+      {
+        "id": "revision-results",
+        "expected": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "revision_narration",
+              "line": 4
+            }
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "revision_narration",
+              "line": 4
+            }
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "67cc94ba88bc3a45bc7c1c1d620281908c6dafe2035846b94120a0355e5858cf"
+        }
+      },
+      {
+        "id": "revision-rebuttal",
+        "expected": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "363c9fb8c90bfb55465d059eb874a694ccabd91c85ccabba6dbd9c0c61d6781c"
+        }
+      },
+      {
+        "id": "code-negatives",
+        "expected": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "d195c0b5637127b32de7cc9385234e8a76f3aa5565963e9d78eb07914c804d57"
+        }
+      },
+      {
+        "id": "cosmetic-formatting-only",
+        "expected": {
+          "exit_code": 0,
+          "visible_text_unchanged": true,
+          "exact_token_change": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "visible_text_unchanged": true,
+          "exact_token_change": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "before": "50f8208aa50febab4da6c196ba46ec00cbed137d69961a250331358ad4a87f82",
+          "after": "6f61835daf0d2edd8323fd3b0ab6ee6534464b93122ee8ad46cfe976b146015c"
+        }
+      },
+      {
+        "id": "cosmetic-non-whitespace",
+        "expected": {
+          "exit_code": 1,
+          "visible_text_unchanged": false,
+          "exact_token_change": [
+            "-3.7%.",
+            "+3.8%."
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "visible_text_unchanged": false,
+          "exact_token_change": [
+            "-3.7%.",
+            "+3.8%."
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "before": "50f8208aa50febab4da6c196ba46ec00cbed137d69961a250331358ad4a87f82",
+          "after": "a70fcea1d837569f88d668d464fbc8ffda68e91748d9af4c46b2957a3ca697fb"
+        }
+      },
+      {
+        "id": "unicode-minus",
+        "expected": {
+          "exit_code": 0,
+          "number_changes": {
+            "removed": {
+              "−0.42": 1
+            },
+            "added": {
+              "−0.43": 1
+            }
+          },
+          "assignment_disclaimer_present": true
+        },
+        "observed": {
+          "exit_code": 0,
+          "number_changes": {
+            "added": {
+              "−0.43": 1
+            },
+            "removed": {
+              "−0.42": 1
+            }
+          },
+          "assignment_disclaimer_present": true
+        },
+        "passed": true,
+        "input_sha256": {
+          "before": "5529ab184d6a7f291772e990d31ba3ab13491c54586809fd9527f08bcfd1a97c",
+          "after": "793eb11652b4e6dd6b9d20f279e06f150113036da30bf4eaedf866abf09a3a4f"
+        }
+      },
+      {
+        "id": "number-assignment-swap",
+        "expected": {
+          "exit_code": 0,
+          "number_changes": {
+            "removed": {},
+            "added": {}
+          },
+          "assignment_disclaimer_present": true
+        },
+        "observed": {
+          "exit_code": 0,
+          "number_changes": {
+            "added": {},
+            "removed": {}
+          },
+          "assignment_disclaimer_present": true
+        },
+        "passed": true,
+        "input_sha256": {
+          "before": "4526482fac834f96a6681a3f6f8eec5bbc6e184af31153d9536b078a0dfccb7e",
+          "after": "8f54f517cd84cba9e85a9f2d2c086726dc8c99301eaa0f94099b34518f852176"
+        }
+      }
+    ]
+  }
+}
