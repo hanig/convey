@@ -4,26 +4,34 @@ Pass an iterable of row mappings with the keys, in TSV order: panel, series,
 record, item, quantity, value, unit, note. Use the values passed to the plot,
 not values inferred from rendered marks. Unit and note can be empty. Summary
 series need a companion quantity=n row. Use value=NA, note=missing for missing
-values, and record=schematic, quantity=none, value=NA, note=no numerical values
-for conceptual panels. Pass the panel IDs explicitly, e.g. ("A", "B").
+values, record=input for undrawn provenance, and record=schematic, quantity=none,
+value=NA, note=no numerical values for conceptual panels. Pass panel IDs
+explicitly, e.g. ("A", "B"), and use FigureBindings to verify mark fidelity.
 
 Matplotlib is required for export; PyMuPDF verifies PDF fonts and renders the
 PDF preview. Without PyMuPDF, opt out of the preview with render_png=False and
-use a separate PDF renderer and font inspection tool. Validation then reports
-PDF verification as incomplete. EPS validation is structural only.
+use a separate PDF renderer and font inspection tool. EPS visual verification
+requires Ghostscript as well as PyMuPDF.
 """
 
 import argparse
 import csv
+import math
 import os
 import re
+import shutil
+import subprocess
 import sys
+import warnings
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 COLUMNS = ("panel", "series", "record", "item", "quantity", "value", "unit", "note")
 RECORDS = frozenset(("observation", "summary", "interval", "reference", "annotation",
-                     "stat", "cell", "schematic"))
+                     "stat", "cell", "schematic", "input"))
 QUANTITIES = frozenset(("x", "y", "mean", "median", "sd", "se", "ci_low", "ci_high",
                         "iqr_low", "iqr_high", "n", "p_value", "effect_size", "reference",
                         "cell", "annotation", "none"))
@@ -53,6 +61,7 @@ def _write_tsv(path, rows):
 
 def _validate_tsv(path, panels):
     seen, summaries, counts = set(), set(), set()
+    values, intervals = {}, defaultdict(lambda: defaultdict(list))
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.reader(stream, delimiter="\t", quotechar=None, quoting=csv.QUOTE_NONE)
         if tuple(next(reader, ())) != COLUMNS:
@@ -78,6 +87,19 @@ def _validate_tsv(path, panels):
                     raise ValueError(f"{prefix}: NA requires note=missing")
             elif not _NUMBER.fullmatch(value):
                 raise ValueError(f"{prefix}: expected a numeric value or literal NA; got {value!r}")
+            try:
+                number = None if value == "NA" else Decimal(value)
+            except InvalidOperation:
+                raise ValueError(f"{prefix}: malformed number {value!r}") from None
+            if quantity == "n" and (number is None or number <= 0 or number != number.to_integral_value()):
+                raise ValueError(f"{prefix}: quantity=n requires a positive integer, not {value!r}")
+            if quantity == "p_value" and number is not None and not 0 <= number <= 1:
+                raise ValueError(f"{prefix}: p_value must be between 0 and 1")
+            record_key = panel, series, record, item, quantity
+            if values.setdefault(record_key, number) != number:
+                raise ValueError(f"{prefix}: conflicting duplicate row for {record_key}")
+            if number is not None and quantity in ("ci_low", "ci_high", "iqr_low", "iqr_high"):
+                intervals[panel, series, item][quantity].append(number)
             seen.add(panel)
             key = panel, series
             if record == "summary":
@@ -91,6 +113,11 @@ def _validate_tsv(path, panels):
     if missing := summaries - counts:
         groups = ", ".join(f"{panel}/{series}" for panel, series in sorted(missing))
         raise ValueError(f"TSV missing companion quantity=n row for {groups}")
+    for key, quantities in intervals.items():
+        for low, high in (("ci_low", "ci_high"), ("iqr_low", "iqr_high")):
+            if low in quantities and high in quantities and max(quantities[low]) > min(quantities[high]):
+                raise ValueError(f"TSV {key}: {low} must be <= {high}")
+    return values
 
 
 def _has_partial_alpha(alpha):
@@ -103,61 +130,562 @@ def _has_partial_alpha(alpha):
 
 
 def _reject_partial_alpha(fig):
+    import numpy as np
+    from matplotlib.axes import Axes
     from matplotlib.collections import Collection
     from matplotlib.colors import to_rgba
     from matplotlib.image import AxesImage, BboxImage, FigureImage
+    from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     from matplotlib.text import Annotation, Text
 
-    def check(artist, alpha):
-        if _has_partial_alpha(alpha):
-            raise ValueError(
-                f"Partial transparency on {type(artist).__name__} cannot be exported to EPS; "
-                "use an opaque color or tint()."
-            )
+    rasterized_axes = set()
 
-    pending = [fig]
-    while pending:
-        artist = pending.pop()
+    def visit(artist, *, flattened=False, legend_frame=False):
         if not artist.get_visible():
-            continue
-        pending.extend(artist.get_children())
-        is_image = isinstance(artist, (AxesImage, BboxImage, FigureImage))
-        if not is_image and not isinstance(artist, (Line2D, Patch, Collection, Text)):
-            continue
+            return
+        if isinstance(artist, Axes) and artist.get_rasterized() is True:
+            rasterized_axes.add(artist)
+            # Only a rasterized group with a drawn opaque backdrop flattens
+            # alpha. Mark-only rasterization still hands PS transparent pixels.
+            flattened = flattened or (artist.axison and artist.get_frame_on() and
+                                       artist.patch.get_visible() and
+                                       artist.patch.get_facecolor()[3] == 1)
+
+        children = artist.get_children()
         if isinstance(artist, Text):
             # The background and arrow paint independently of the text's alpha.
-            if artist.get_bbox_patch() is not None:
-                pending.append(artist.get_bbox_patch())
-            if isinstance(artist, Annotation) and artist.arrow_patch is not None:
-                pending.append(artist.arrow_patch)
+            children = [*children, artist.get_bbox_patch()]
+            if isinstance(artist, Annotation):
+                children.append(artist.arrow_patch)
+        for child in children:
+            if child is not None:
+                visit(child, flattened=flattened,
+                      legend_frame=isinstance(artist, Legend) and child is artist.get_frame())
+
         alpha = artist.get_alpha()
-        check(artist, alpha)
-        # Scalar zero overrides vector colors; EPS images can still render opaquely.
-        if not is_image and getattr(alpha, "ndim", 0) == 0 and alpha == 0:
-            continue
+        if isinstance(artist, (AxesImage, BboxImage, FigureImage)):
+            data = artist.get_array()
+            if not flattened and data is not None and (
+                (alpha is not None and (np.asarray(alpha) < 1).any()) or
+                (artist.to_rgba(data)[..., 3] < 1).any()
+            ):
+                raise ValueError(
+                    f"Partial transparency (including zero alpha) on {type(artist).__name__} "
+                    "cannot be exported to EPS; flatten raster alpha against the backdrop "
+                    "or set an opaque colormap bad color for missing values."
+                )
+            return
+        if flattened or not isinstance(artist, (Line2D, Patch, Collection, Text)):
+            return
+
+        def check(alpha, detail=""):
+            if _has_partial_alpha(alpha):
+                hint = (" Set legend.framealpha=1 (or pass framealpha=1) or use frameon=False."
+                        if legend_frame else "")
+                raise ValueError(
+                    f"Partial transparency on {type(artist).__name__}{detail} cannot be exported "
+                    f"to EPS; use an opaque color or tint().{hint}"
+                )
+
+        for effect in artist.get_path_effects() or ():
+            # Matplotlib's standard path effects can override the artist's
+            # graphics context, or paint a separate shadow/patch altogether.
+            gc = getattr(effect, "_gc", {})
+            detail = f" path effect {type(effect).__name__}"
+            check(gc.get("alpha", getattr(effect, "_alpha", None)), detail)
+            for name in ("foreground", "facecolor", "edgecolor", "hatch_color"):
+                if (color := gc.get(name)) is not None:
+                    check(to_rgba(color)[3], detail)
+            if (color := getattr(effect, "_shadow_rgbFace", None)) is not None:
+                check(to_rgba(color)[3], detail)
+            if isinstance(patch := getattr(effect, "patch", None), Patch):
+                visit(patch)
+        check(alpha)
+        if getattr(alpha, "ndim", 0) == 0 and alpha == 0:
+            return  # Scalar zero overrides vector colors, but not decorations/path effects.
         if isinstance(artist, Line2D):
             for color in (artist.get_color(), artist.get_gapcolor(), artist.get_markerfacecolor(),
                           artist.get_markerfacecoloralt(), artist.get_markeredgecolor()):
                 if color is not None:
-                    check(artist, to_rgba(color)[3])
+                    check(to_rgba(color)[3])
         elif isinstance(artist, Collection):
-            # Scatter/meshes may not yet have resolved the colors from their scalar data.
             artist.update_scalarmappable()
             for rgba in (artist.get_facecolors(), artist.get_edgecolors()):
-                check(artist, rgba[..., 3])
+                check(rgba[..., 3])
         elif isinstance(artist, Patch):
             for color in (artist.get_facecolor(), artist.get_edgecolor()):
-                check(artist, color[3])
-            if artist.get_hatch():
-                check(artist, artist.get_hatchcolor()[3])
+                check(color[3])
+            if artist.get_hatch() and hasattr(artist, "get_hatchcolor"):
+                check(artist.get_hatchcolor()[3])
         elif isinstance(artist, Text):
-            check(artist, to_rgba(artist.get_color())[3])
-        else:
+            check(to_rgba(artist.get_color())[3])
+
+    visit(fig)
+    return len(rasterized_axes)
+
+
+_BINDING_AXES = frozenset(("x", "y", "height", "width", "value", "segments_y", "segments_x"))
+_NON_DISPLAY_RECORDS = frozenset(("schematic", "input"))
+
+
+class _Binding(NamedTuple):
+    artist: object
+    keys: tuple
+    scalar: bool
+    axis: str
+    transform: object
+    rtol: float
+    atol: float
+
+
+class FigureBindings:
+    """Identify which source records each live Matplotlib artist depicts.
+
+    Sequences follow element order (image cells in row-major order); include
+    IDs for NaN/masked elements paired with TSV rows marked NA/missing. A
+    scalar item can represent a constant-coordinate line/segment, e.g. a mean
+    hline. Bind multiple quantities to an artist with separate calls. Values
+    are checked in native units; axes clipping is checked in display space.
+    """
+
+    def __init__(self):
+        self._marks = []
+        self._counts = set()
+        self._decorative = set()
+        self._schematic_axes = set()
+
+    def bind(self, artist, *, panel, series, items, quantity, axis="y",
+             record="observation", transform=None, rtol=1e-6, atol=1e-6):
+        if axis not in _BINDING_AXES:
+            raise ValueError(f"Unknown binding axis {axis!r}")
+        scalar = isinstance(items, str)
+        items = (items,) if scalar else tuple(items)
+        if not items or not all(isinstance(item, str) and item.strip() for item in items):
+            raise ValueError("Binding items must be nonempty strings")
+        if len(set(items)) != len(items):
+            raise ValueError("A binding sequence must name a distinct item for each element")
+        if not all(math.isfinite(tol) and tol >= 0 for tol in (rtol, atol)):
+            raise ValueError("Binding tolerances must be finite and nonnegative")
+        keys = tuple((panel, series, record, item, quantity) for item in items)
+        self._marks.append(_Binding(artist, keys, scalar, axis, transform, rtol, atol))
+
+    def bind_count(self, *, panel, series, item, count_from_observations=True):
+        """Check n against distinct bound observation and undrawn input IDs.
+
+        Rows with numeric observation or input items in the same panel/series
+        are checked automatically; False adds no explicit check.
+        """
+        if count_from_observations:
+            self._counts.add((panel, series, item))
+
+    def mark_decorative(self, artist):
+        """Exclude an explanatory artist (or bar container) from coverage."""
+        self._decorative.update(_binding_artists(artist))
+
+    def mark_schematic_axes(self, ax):
+        """Exclude a schematic Axes, or tag it with gid='convey:panel:<panel>' instead."""
+        self._schematic_axes.add(ax)
+
+
+def _binding_artists(artist):
+    from matplotlib.container import BarContainer
+
+    if isinstance(artist, BarContainer):
+        return tuple(artist.patches)
+    return tuple(artist) if isinstance(artist, (list, tuple)) else (artist,)
+
+
+def _has_marker(marker):
+    return marker is not None and not (isinstance(marker, str) and marker in ("None", "", " "))
+
+
+def _display_inventory(fig, schematic_panels, bindings):
+    import numpy as np
+    from matplotlib.axes import Axes
+    from matplotlib.axis import Axis
+    from matplotlib.collections import Collection, PathCollection, QuadMesh
+    from matplotlib.colors import to_rgba
+    from matplotlib.figure import FigureBase
+    from matplotlib.image import AxesImage, BboxImage, FigureImage
+    from matplotlib.legend import Legend
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    from matplotlib.spines import Spine
+    from matplotlib.text import Text
+
+    display, missing_only = set(), set()
+    has_visible_text = False
+    decorative = bindings._decorative if bindings is not None else set()
+    schematic_axes = bindings._schematic_axes if bindings is not None else set()
+
+    def has_points(artist, points):
+        if np.isfinite(points).all(axis=1).any():
+            return True
+        if np.isnan(points).any():
+            # Explicitly bound missing elements can be checked, but not counted
+            # as drawn marks or used to satisfy the blank-figure check.
+            missing_only.add(artist)
+        return False
+
+    def has_geometry(artist):
+        alpha = artist.get_alpha()
+        if alpha is not None and not np.any(np.asarray(alpha) > 0):
+            return False
+        if isinstance(artist, Line2D):
+            paints = artist.get_linestyle() != "None" or _has_marker(artist.get_marker())
+            return paints and has_points(artist, artist.get_xydata())
+        if isinstance(artist, PathCollection):
+            offsets = np.ma.asarray(artist.get_offsets(), dtype=float).filled(np.nan)
+            return bool(artist.get_paths()) and has_points(artist, offsets)
+        if isinstance(artist, QuadMesh):
+            return bool(artist.get_coordinates().size)
+        if isinstance(artist, Collection):
+            return any(len(path.vertices) for path in artist.get_paths() or ())
+        if isinstance(artist, Patch):
+            return bool(artist.get_facecolor()[3] or artist.get_edgecolor()[3] or
+                        artist.get_hatch() or artist.get_path_effects())
+        if isinstance(artist, (AxesImage, BboxImage, FigureImage)):
             data = artist.get_array()
-            if data is not None:
-                check(artist, artist.to_rgba(data)[..., 3])
+            return data is not None and bool(data.size)
+        return False
+
+    def visit(artist):
+        nonlocal has_visible_text
+        if not artist.get_visible() or isinstance(artist, (Axis, Spine, Legend)):
+            return
+        gid = artist.get_gid()
+        if artist in decorative or gid == "convey:decor":
+            return
+        if isinstance(artist, Axes):
+            panel = gid.removeprefix("convey:panel:") if isinstance(gid, str) else None
+            if artist in schematic_axes or panel in schematic_panels:
+                return
+        if isinstance(artist, Text):
+            if artist.get_text().strip() and to_rgba(artist.get_color(), artist.get_alpha())[3] > 0:
+                has_visible_text = True
+        elif has_geometry(artist):
+            display.add(artist)
+        background = artist.patch if isinstance(artist, (Axes, FigureBase)) else None
+        for child in artist.get_children():
+            if child is not background:
+                visit(child)
+
+    visit(fig)
+    return display, display | missing_only, has_visible_text
+
+
+def _view_box(artist):
+    """Return a tolerant axes view box in display coordinates, if clipped."""
+    import numpy as np
+
+    ax = artist.axes
+    if ax is None or not artist.get_clip_on():
+        return None
+    limits = np.asarray((ax.get_xlim(), ax.get_ylim()), dtype=float)  # Resolve stale autoscale first.
+    if (not np.isfinite(limits).all() or np.any(limits[:, 0] == limits[:, 1]) or
+            ax.bbox.width <= 0 or ax.bbox.height <= 0):
+        return None
+    return ax.bbox.padded(1e-7)
+
+
+def _clipped_points(artist, points, transform, *, markers=(), half_stroke=0):
+    import numpy as np
+
+    box = _view_box(artist)
+    if box is None:
+        return np.zeros(len(points), dtype=bool)
+    xy = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan))
+    if not markers:
+        x, y = xy.T
+        return ~((box.xmin <= x) & (x <= box.xmax) & (box.ymin <= y) & (y <= box.ymax))
+    strokes = np.broadcast_to(half_stroke, (len(points),))
+    # Move the padded view box into each glyph's local display coordinates.
+    # This is equivalent to translating the glyph but reuses its prepared path.
+    return np.fromiter((
+        not (np.isfinite([x, y]).all() and markers[i % len(markers)].intersects_bbox(
+            box.padded(strokes[i]).translated(-x, -y), filled=True))
+        for i, (x, y) in enumerate(xy)
+    ), dtype=bool, count=len(points))
+
+
+def _scatter_markers(artist, count):
+    import numpy as np
+    from matplotlib.transforms import Affine2D
+
+    paths, matrices = artist.get_paths(), artist.get_transforms()
+    if not count or not len(paths):
+        return (), 0
+    if not len(matrices):
+        matrices = np.eye(3)[None, ...]
+    # Collection.draw has already set the size matrices in display pixels.
+    # Matplotlib cycles paths and size transforms into glyphs, then cycles glyphs over offsets.
+    transform = artist.get_transform()
+    markers = tuple(
+        (Affine2D(matrices[i % len(matrices)]) + transform).transform_path(paths[i % len(paths)])
+        for i in range(min(count, max(len(paths), len(matrices))))
+    )
+    edge_alpha = np.resize(artist.get_edgecolors()[:, 3], count)
+    linewidths = np.resize(artist.get_linewidths(), count)
+    half_stroke = np.where(edge_alpha > 0, 0.5 * linewidths, 0) * (artist.get_figure(root=True).dpi / 72)
+    return markers, half_stroke
+
+
+def _clipped_paths(artist, paths, *, filled=False):
+    import numpy as np
+    from matplotlib.path import Path as MplPath
+
+    box = _view_box(artist)
+    if box is None:
+        return [False] * len(paths)
+
+    def intersects(path):
+        screen = artist.get_transform().transform_path(path)
+        finite = np.isfinite(screen.vertices).all(axis=1)
+        if not finite.any():
+            return False
+        if filled:
+            return finite.all() and screen.intersects_bbox(box, filled=True)
+        # Do not connect separate stroke runs across NaNs or MOVETO boundaries.
+        breaks = ~finite
+        if screen.codes is not None:
+            breaks |= screen.codes == MplPath.MOVETO
+        if not breaks.any():
+            return screen.intersects_bbox(box, filled=False)
+        for vertices in np.split(screen.vertices, np.flatnonzero(breaks)):
+            vertices = vertices[np.isfinite(vertices).all(axis=1)]
+            if len(vertices) and MplPath(vertices).intersects_bbox(box, filled=False):
+                return True
+        return False
+
+    return [not intersects(path) for path in paths]
+
+
+def _clipped_image_cells(artist, shape):
+    import numpy as np
+
+    rows, cols = shape
+    box = _view_box(artist)
+    if box is None:
+        return np.zeros(rows * cols, dtype=bool)
+    left, right, bottom, top = artist.get_extent()
+    if artist.origin == "upper":
+        bottom, top = top, bottom
+    x, y = np.meshgrid(np.linspace(left, right, cols + 1), np.linspace(bottom, top, rows + 1))
+    screen = artist.get_transform().transform(np.column_stack((x.ravel(), y.ravel())))
+    screen_x, screen_y = screen.reshape(rows + 1, cols + 1, 2).transpose(2, 0, 1)
+
+    def corners(coord):
+        return np.stack((coord[:-1, :-1], coord[1:, :-1], coord[:-1, 1:], coord[1:, 1:]))
+
+    x, y = corners(screen_x), corners(screen_y)
+    return ~((x.max(axis=0) >= box.xmin) & (x.min(axis=0) <= box.xmax) &
+             (y.max(axis=0) >= box.ymin) & (y.min(axis=0) <= box.ymax)).ravel()
+
+
+def _binding_geometry(binding, artists):
+    """Return item coordinates and view clipping flags, or None if unsupported."""
+    import numpy as np
+    from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.colors import to_rgba
+    from matplotlib.image import AxesImage, BboxImage, FigureImage
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
+    from matplotlib.transforms import Affine2D
+
+    axis = binding.axis
+    if artists and all(isinstance(artist, Rectangle) for artist in artists):
+        if axis in ("x", "y", "height", "width"):
+            coords = [getattr(artist, f"get_{axis}")() for artist in artists]
+            clipped = [_clipped_paths(artist, [artist.get_path()],
+                                      filled=bool(artist.get_facecolor()[3] or artist.get_hatch()))[0]
+                       for artist in artists]
+            return coords, clipped
+        return None
+    if len(artists) != 1:
+        return None
+    artist = artists[0]
+    if isinstance(artist, Line2D) and axis in ("x", "y"):
+        points = artist.get_xydata()
+        coords = points[:, int(axis == "y")]
+        markers, half_stroke = (), 0
+        if _has_marker(artist.get_marker()):
+            px_per_pt = artist.get_figure(root=True).dpi / 72
+            marker = artist._marker  # Use the same normalized marker path and transform as Line2D.draw.
+            markers = (marker.get_path().transformed(
+                marker.get_transform() + Affine2D().scale(artist.get_markersize() * px_per_pt)),)
+            if to_rgba(artist.get_markeredgecolor(), artist.get_alpha())[3] > 0:
+                half_stroke = 0.5 * artist.get_markeredgewidth() * px_per_pt
+        clipped = _clipped_points(artist, points, artist.get_transform(), markers=markers, half_stroke=half_stroke)
+        if binding.scalar:
+            outside = clipped.all()
+            if outside and artist.get_linestyle() != "None":
+                outside = _clipped_paths(artist, [artist.get_path()])[0]
+            return [coords], [outside]
+        return coords, clipped
+    if isinstance(artist, PathCollection) and axis in ("x", "y"):
+        points = artist.get_offsets()
+        markers, half_stroke = _scatter_markers(artist, len(points))
+        clipped = _clipped_points(artist, points, artist.get_offset_transform(),
+                                  markers=markers, half_stroke=half_stroke)
+        return points[:, int(axis == "y")], clipped
+    if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
+        segments = [np.asarray(segment).reshape(-1, 2) for segment in artist.get_segments()]
+        coords = [segment[:, int(axis.endswith("y"))] if len(segment) else [np.nan] for segment in segments]
+        return coords, _clipped_paths(artist, artist.get_paths())
+    if isinstance(artist, (AxesImage, BboxImage, FigureImage)) and axis == "value":
+        data = artist.get_array()
+        if data is not None and data.ndim == 2:
+            clipped = _clipped_image_cells(artist, data.shape) if isinstance(artist, AxesImage) else [False] * data.size
+            return data.ravel(), clipped
+    return None
+
+
+def _artist_label(artist):
+    fields = (f"label={label!r}" if (label := artist.get_label()) else "",
+              f"gid={gid!r}" if (gid := artist.get_gid()) else "",
+              f"axes={tag!r}" if (tag := getattr(artist.axes, "get_gid", lambda: None)()) else "")
+    return " ".join((type(artist).__name__, *(field for field in fields if field)))
+
+
+def _mark_coverage(values, *, fig=None, bindings=None):
+    expected = {key: value for key, value in values.items()
+                if value is not None and key[2] not in _NON_DISPLAY_RECORDS and key[4] != "n"}
+    missing_records = {key for key, value in values.items()
+                       if value is None and key[2] not in _NON_DISPLAY_RECORDS}
+    observations, inputs = defaultdict(set), defaultdict(set)
+    for panel, series, record, item, _ in expected:
+        if record == "observation":
+            observations[panel, series].add(item)
+    for (panel, series, record, item, quantity), value in values.items():
+        if record == "input" and quantity != "n" and value is not None:
+            inputs[panel, series].add(item)
+    count_rows = {key: value for key, value in values.items()
+                  if key[2] not in _NON_DISPLAY_RECORDS and key[4] == "n"}
+    counts = {key for key in count_rows if observations[key[:2]] or inputs[key[:2]]}
+    panel_types = defaultdict(set)
+    for panel, _, record, _, _ in values:
+        panel_types[panel].add(record)
+    schematic_panels = {panel for panel, records in panel_types.items() if records == {"schematic"}}
+    schematic_only = panel_types.keys() == schematic_panels
+
+    display, bindable, has_visible_text = set(), set(), False
+    if fig is not None:
+        if bindings is not None and bindings._marks:
+            # Finalize layout and aspect before testing transformed marker footprints.
+            fig.draw_without_rendering()
+        display, bindable, has_visible_text = _display_inventory(fig, schematic_panels, bindings)
+
+    bound, claimed_artists, checked, matched, missing_matched = set(), set(), set(), set(), set()
+    mismatches, unsupported, unchecked_counts = [], [], []
+    if bindings is not None:
+        import numpy as np
+
+        for binding in bindings._marks:
+            artists = _binding_artists(binding.artist)
+            claimed_artists.update(artists)
+            bound.update(key for key in binding.keys if key in expected)
+            for key in binding.keys:
+                if key not in expected and key not in missing_records:
+                    mismatches.append(f"{key}: no plotted numeric or missing record in the TSV")
+            geometry = _binding_geometry(binding, artists) if artists and all(a in bindable for a in artists) else None
+            if geometry is None:
+                unsupported.append(f"{binding.keys[0]}: {type(binding.artist).__name__} / {binding.axis} "
+                                   "has no supported visible encoding in this figure")
+                continue
+            coords, clipped = geometry
+            if len(coords) != len(binding.keys):
+                mismatches.append(f"{binding.keys[0]}: {len(binding.keys)} bound items for "
+                                  f"{len(coords)} plotted elements; match their order and length")
+                continue
+            for key, coordinate, outside in zip(binding.keys, coords, clipped):
+                if key not in expected and key not in missing_records:
+                    continue
+                actual = np.ma.asarray(coordinate, dtype=float).filled(np.nan)
+                if key in missing_records:
+                    if actual.size and np.isnan(actual).all():
+                        missing_matched.add(key)
+                    else:
+                        shown = np.array2string(actual, threshold=5)
+                        mismatches.append(f"{key}: expected NA on {binding.axis}, plotted {shown}")
+                    continue
+                checked.add(key)
+                try:
+                    target = float(expected[key])
+                    if binding.transform is not None:
+                        target = float(binding.transform(target))
+                except (TypeError, ValueError, ArithmeticError) as exc:
+                    mismatches.append(f"{key}: could not transform source value ({exc})")
+                    continue
+                if not (math.isfinite(target) and actual.size and np.isfinite(actual).all() and
+                        (np.abs(actual - target) <= binding.atol + binding.rtol * abs(target)).all()):
+                    shown = np.array2string(actual, threshold=5)
+                    mismatches.append(f"{key}: expected {target:g} on {binding.axis}, plotted {shown}")
+                elif outside:
+                    mismatches.append(f"{key}: bound mark is clipped outside the axes view or has no drawable position")
+                else:
+                    matched.add(key)
+
+        found_counts = set()
+        for key in count_rows:
+            if (key[0], key[1], key[3]) in bindings._counts:
+                counts.add(key)
+                found_counts.add((key[0], key[1], key[3]))
+        for key in sorted(bindings._counts - found_counts):
+            mismatches.append(f"{key}: no quantity=n record in the TSV")
+
+    matched_items = defaultdict(set)
+    for panel, series, record, item, _ in matched:
+        if record == "observation":
+            matched_items[panel, series].add(item)
+    for key in sorted(counts):
+        if bindings is None or matched_items[key[:2]] != observations[key[:2]]:
+            unchecked_counts.append(key)
+            continue
+        actual = len(matched_items[key[:2]] | inputs[key[:2]])
+        if count_rows[key] != actual:
+            mismatches.append(f"{key}: expected n={count_rows[key]}, found {actual} distinct observation/input IDs")
+
+    if fig is not None and expected and not (display or has_visible_text or mismatches):
+        raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist or non-empty text")
+
+    unbound_records = sorted(expected.keys() - bound)
+    unbound_artists = sorted(_artist_label(artist) for artist in display - claimed_artists)
+    if mismatches:
+        status = "failed"
+    elif bindings is None or not (bindings._marks or bindings._counts or schematic_only):
+        status = "unverified"
+    elif unbound_records or unbound_artists or unsupported or unchecked_counts or not (expected or schematic_only):
+        status = "incomplete"
+    else:
+        status = "passed"
+    return {
+        "status": status, "expected": len(expected), "bound": len(bound), "checked": len(checked),
+        "mismatched": len(mismatches), "unbound_records": len(unbound_records),
+        "unbound_artists": len(unbound_artists), "unsupported": len(unsupported),
+        "counts_expected": len(counts), "counts_checked": len(counts) - len(unchecked_counts),
+        "missing_checked": len(missing_matched), "verified_missing_record_keys": sorted(missing_matched),
+        "mismatches": mismatches, "unbound_record_keys": unbound_records,
+        "unbound_artist_labels": unbound_artists, "unsupported_bindings": unsupported,
+        "unchecked_count_keys": unchecked_counts,
+    }
+
+
+def _enforce_mark_coverage(coverage, strict):
+    status = coverage["status"]
+    if status == "failed":
+        raise ValueError("Mark-to-record mismatch: " + "; ".join(coverage["mismatches"][:5]))
+    if status != "passed":
+        message = (f"Mark-to-record coverage {status}: {coverage['checked']}/{coverage['expected']} checked; "
+                   f"{coverage['unbound_records']} unbound records, {coverage['unbound_artists']} unbound artists, "
+                   f"{coverage['unsupported']} unsupported bindings; "
+                   f"{coverage['counts_checked']}/{coverage['counts_expected']} counts checked. "
+                   "Supply FigureBindings for all plotted records and artists.")
+        if strict:
+            raise ValueError(message)
+        coverage["warning"] = message
+        warnings.warn(message, RuntimeWarning, stacklevel=3)
 
 
 def _validate_pdf(path, *, preview=None, dpi=300):
@@ -221,36 +749,131 @@ def _validate_eps(path):
     return "passed (Type 42 font headers)" if font_types else "passed (no font headers)"
 
 
+def _compare_pdf_eps_visual(pdf_path, eps_path, *, dpi=150, gs_bin=None):
+    """Compare PDF page 1 and cropped EPS at the same raster resolution."""
+    gs = gs_bin or shutil.which("gs")
+    if not gs:
+        return "untested (Ghostscript unavailable)", None
+    try:
+        import pymupdf
+    except ImportError:
+        return "untested (Ghostscript unavailable)", None
+    import numpy as np
+
+    with TemporaryDirectory(prefix="convey-eps-") as temp:
+        png = Path(temp) / "eps.png"
+        try:
+            subprocess.run([
+                gs, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sDEVICE=png16m",
+                "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4", f"-r{dpi}",
+                f"-sOutputFile={png}", str(Path(eps_path).resolve()),
+            ], check=True, capture_output=True, text=True, timeout=60)
+            eps_pix = pymupdf.Pixmap(png)
+            if eps_pix.colorspace != pymupdf.csRGB or eps_pix.alpha:
+                eps_pix = pymupdf.Pixmap(pymupdf.csRGB, eps_pix)
+                if eps_pix.alpha:
+                    eps_pix = pymupdf.Pixmap(eps_pix, 0)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f"Ghostscript could not render EPS: {exc.stderr.strip()}") from exc
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            raise ValueError(f"Ghostscript could not render EPS: {exc}") from exc
+
+    with pymupdf.open(pdf_path) as pdf:
+        pdf_pix = pdf[0].get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+    if abs(pdf_pix.width - eps_pix.width) > 2 or abs(pdf_pix.height - eps_pix.height) > 2:
+        raise ValueError(f"EPS visual mismatch: PDF raster is {pdf_pix.width}x{pdf_pix.height}, "
+                         f"EPS raster is {eps_pix.width}x{eps_pix.height}")
+
+    height, width = min(pdf_pix.height, eps_pix.height), min(pdf_pix.width, eps_pix.width)
+
+    def pixels(pix):
+        return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)[:height, :width]
+
+    pdf_rgb, eps_rgb = pixels(pdf_pix), pixels(eps_pix)
+    diff = np.abs(pdf_rgb.astype(np.int16) - eps_rgb)
+    mean_diff = float(diff.mean() / 255)
+    diff_frac = float((diff.max(axis=2) > 25).mean())
+
+    # Page averages can miss a local defect. Look for clusters of strong
+    # differences that cannot be explained by a one-pixel edge displacement.
+    def outside_neighborhood(left, right):
+        padded = np.pad(right, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        low, high = right.copy(), right.copy()
+        for y in range(3):
+            for x in range(3):
+                neighbors = padded[y:y + height, x:x + width]
+                np.minimum(low, neighbors, out=low)
+                np.maximum(high, neighbors, out=high)
+        return ((left.astype(np.int16) - high > 60) | (low.astype(np.int16) - left > 60)).any(axis=2)
+
+    residual = outside_neighborhood(pdf_rgb, eps_rgb) | outside_neighborhood(eps_rgb, pdf_rgb)
+
+    def differing_region(h, w):
+        rows, cols = height - h + 1, width - w + 1
+        if rows <= 0 or cols <= 0:
+            return False
+        region = residual[:rows, :cols].copy()
+        for y in range(h):
+            for x in range(w):
+                region &= residual[y:y + rows, x:x + cols]
+        return bool(region.any())
+
+    # Ignore isolated antialiasing differences, but detect a lost dot or line
+    # even when the changed pixels are a small fraction of the whole figure.
+    local_diff = differing_region(3, 3) or differing_region(1, 16) or differing_region(16, 1)
+    metrics = f"mean_diff={mean_diff:.4f}, diff_frac={diff_frac:.4f}"
+    if mean_diff > 0.025 or diff_frac > 0.08 or local_diff:
+        detail = "; local region differs" if local_diff else ""
+        raise ValueError(f"EPS visual mismatch ({metrics}{detail})")
+    return f"passed ({metrics})", {"mean_diff": mean_diff, "diff_frac": diff_frac}
+
+
 def _files(stem):
     stem = Path(stem)
     return {ext: stem.with_name(f"{stem.name}.{ext}") for ext in ("pdf", "eps", "tsv", "png")}
 
 
-def _validate_package(paths, panels, *, preview=None, dpi=300):
-    _validate_tsv(paths["tsv"], panels)
+def _validate_package(paths, panels, coverage, *, preview=None, dpi=300, require_eps_visual=False):
+    gs = shutil.which("gs")
+    if require_eps_visual and not gs:
+        raise ValueError("Ghostscript (gs) is required for EPS visual verification")
     pdf = _validate_pdf(paths["pdf"], preview=preview, dpi=dpi)
     eps = _validate_eps(paths["eps"])
+    visual, metrics = _compare_pdf_eps_visual(paths["pdf"], paths["eps"], gs_bin=gs)
+    if require_eps_visual and metrics is None:
+        raise ValueError("PyMuPDF is required for EPS visual verification")
     return {
         "panel_completeness": "passed" if panels is not None else "unverified (no --panels supplied)",
         "tsv_structure": "passed",
         "pdf_structure": pdf,
         "eps_structure": eps,
-        "eps_visual_check": "untested",
+        "eps_visual_check": visual,
+        "eps_visual_metrics": metrics,
+        "mark_to_record_status": coverage["status"],
+        "mark_to_record": coverage,
     }
 
 
-def validate_package(stem, declared_panels=None):
-    """Check an existing package; only explicit panel IDs can establish completeness."""
+def validate_package(stem, declared_panels=None, *, require_eps_visual=False, strict=False):
+    """Check an existing package. Files alone cannot certify live mark fidelity."""
+    if strict:
+        raise ValueError("Strict mark-to-record fidelity cannot be certified from files alone; "
+                         "use export_figure() with a live Matplotlib figure and FigureBindings")
     panels = None if declared_panels is None else _panel_ids(declared_panels)
-    return _validate_package(_files(stem), panels)
+    paths = _files(stem)
+    values = _validate_tsv(paths["tsv"], panels)
+    coverage = _mark_coverage(values)
+    coverage["warning"] = "Mark-to-record fidelity cannot be certified from files alone"
+    return _validate_package(paths, panels, coverage, require_eps_visual=require_eps_visual)
 
 
-def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300):
-    """Stage and validate all outputs before replacing each destination atomically.
+def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300,
+                  bindings=None, strict=False, bbox_inches=None, require_eps_visual=False):
+    """Stage, check and publish the package; return structure and fidelity checks.
 
-    Returns the structural validation report, not a visual review. Individual
-    files are atomically replaced on the same filesystem; this is not a
-    multi-file filesystem transaction. Use one exporter per stem at a time.
+    Strict mode requires complete mark-to-record coverage. With or without
+    strict mode, a confirmed mismatch aborts publication. Individual files
+    are replaced atomically; use one exporter per stem at a time.
     """
     import matplotlib as mpl
 
@@ -260,25 +883,30 @@ def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300)
     for ext in extensions:
         if paths[ext].is_dir():
             raise IsADirectoryError(paths[ext])
-    _reject_partial_alpha(fig)
+    rasterized_axes = _reject_partial_alpha(fig)
     parent = paths["pdf"].parent
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent, prefix=".convey-figure-") as staging:
         staged = {ext: Path(staging) / path.name for ext, path in paths.items()}
         _write_tsv(staged["tsv"], rows)
+        values = _validate_tsv(staged["tsv"], panels)
+        coverage = _mark_coverage(values, fig=fig, bindings=bindings)
+        _enforce_mark_coverage(coverage, strict)
         with mpl.rc_context({
             "pdf.fonttype": 42, "pdf.use14corefonts": False,
             "ps.fonttype": 42, "ps.useafm": False, "ps.usedistiller": None,
         }):
             for ext in ("pdf", "eps"):
-                fig.savefig(staged[ext], format=ext, dpi=dpi, transparent=False)
+                fig.savefig(staged[ext], format=ext, dpi=dpi, transparent=False, bbox_inches=bbox_inches)
         # Matplotlib's native EPS writer does not emit a DSC EOF marker.
         with staged["eps"].open("r+b") as stream:
             size = stream.seek(0, os.SEEK_END)
             stream.seek(max(0, size - 32))
             if not stream.read().rstrip().endswith(b"\n%%EOF"):
                 stream.write(b"\n%%EOF\n")
-        report = _validate_package(staged, panels, preview=staged["png"] if render_png else None, dpi=dpi)
+        report = _validate_package(staged, panels, coverage, preview=staged["png"] if render_png else None,
+                                   dpi=dpi, require_eps_visual=require_eps_visual)
+        report["rasterized_axes"] = rasterized_axes
         for ext in extensions:
             os.replace(staged[ext], paths[ext])
     return report
@@ -288,9 +916,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--validate", required=True, metavar="STEM", help="check an existing package")
     parser.add_argument("--panels", metavar="A,B", help="comma-separated expected panel IDs")
+    parser.add_argument("--strict", action="store_true",
+                        help="require live mark-to-record verification (not available for existing files)")
+    parser.add_argument("--require-eps-visual", action="store_true", help="require the Ghostscript visual check")
     args = parser.parse_args(argv)
     try:
-        report = validate_package(args.validate, args.panels)
+        report = validate_package(args.validate, args.panels, strict=args.strict,
+                                  require_eps_visual=args.require_eps_visual)
     except (ValueError, OSError, csv.Error) as exc:
         print(f"Validation failed: {exc}", file=sys.stderr)
         return 1

@@ -14,7 +14,7 @@ from matplotlib.patches import FancyBboxPatch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills/convey-figure/scripts"))
 from arc_style import ARC_PALETTE, ARC_PASTELS, add_panel_label, arc_style_context
-from export_figure import export_figure
+from export_figure import FigureBindings, export_figure
 
 # Each tile contributes one water-uptake reading (%) and one bend-strength reading (MPa).
 GROUPS = (
@@ -42,17 +42,22 @@ def workflow(ax):
                                 "lw": .8, "shrinkA": 0, "shrinkB": 0})
 
 
-def plot_measurement(ax, panel, index, unit, ylabel, ymax, ticks):
+def plot_measurement(ax, panel, index, unit, ylabel, ymax, ticks, bindings):
     rows = []
     for x, (name, color, marker, measurements) in enumerate(GROUPS):
         values = [tile[index] for tile in measurements]
+        items = [f"{name.lower()}-{tile}" for tile in range(1, len(values) + 1)]
         # Horizontal offsets separate tiles; they encode no variable.
-        ax.scatter([x + offset for offset in (-.12, -.04, .04, .12)], values,
-                   marker=marker, s=21, color=color, edgecolors="#231F20", linewidths=.4, zorder=3)
+        scatter = ax.scatter([x + offset for offset in (-.12, -.04, .04, .12)], values,
+                             marker=marker, s=21, color=color, edgecolors="#231F20", linewidths=.4, zorder=3)
+        bindings.bind(scatter, panel=panel, series=name, items=items, quantity="y")
         average = mean(values)
-        ax.hlines(average, x - .24, x + .24, color="#231F20", linewidth=1.2)
-        for tile, value in enumerate(values, start=1):
-            rows.append(row(panel, name, "observation", f"{name.lower()}-{tile}", "y", value,
+        mean_line = ax.hlines(average, x - .24, x + .24, color="#231F20", linewidth=1.2)
+        bindings.bind(mean_line, panel=panel, series=name, items="arithmetic-mean", quantity="mean",
+                      axis="segments_y", record="summary")
+        bindings.bind_count(panel=panel, series=name, item="arithmetic-mean")
+        for item, value in zip(items, values):
+            rows.append(row(panel, name, "observation", item, "y", value,
                             unit, "same tile ID in B and C"))
         rows += [row(panel, name, "summary", "arithmetic-mean", "mean", average, unit,
                      "descriptive mean"),
@@ -64,8 +69,9 @@ def plot_measurement(ax, panel, index, unit, ylabel, ymax, ticks):
     return rows
 
 
-def main():
-    stem = Path(__file__).resolve().with_name("figure1")
+def main(stem=None):
+    if stem is None:
+        stem = Path(__file__).resolve().with_name("figure1")
     os.environ.setdefault("SOURCE_DATE_EPOCH", "0")  # Stable export timestamp.
     # Use Matplotlib's redistributable sans-serif, independent of system fonts.
     with arc_style_context(), matplotlib.rc_context({"font.family": "DejaVu Sans"}):
@@ -78,10 +84,12 @@ def main():
         workflow(a)
         rows = [row("A", "workflow", "schematic", "tile-assay", "none", "NA",
                     note="no numerical values")]
-        rows += plot_measurement(b, "B", 0, "%", "Water uptake (%)", 5, range(6))
-        rows += plot_measurement(c, "C", 1, "MPa", "Bend strength (MPa)", 50, range(0, 51, 10))
+        bindings = FigureBindings()
+        bindings.mark_schematic_axes(a)
+        rows += plot_measurement(b, "B", 0, "%", "Water uptake (%)", 5, range(6), bindings)
+        rows += plot_measurement(c, "C", 1, "MPa", "Bend strength (MPa)", 50, range(0, 51, 10), bindings)
         try:
-            export_figure(fig, stem, rows, ("A", "B", "C"))
+            return export_figure(fig, stem, rows, ("A", "B", "C"), bindings=bindings, strict=True)
         finally:
             plt.close(fig)
 
