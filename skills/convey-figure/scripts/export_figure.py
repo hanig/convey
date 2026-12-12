@@ -243,10 +243,11 @@ class _Binding(NamedTuple):
 class FigureBindings:
     """Identify which source records each live Matplotlib artist depicts.
 
-    Sequences follow element order (image cells in row-major order). A scalar
-    item can represent a constant-coordinate line/segment, e.g. a mean hline.
-    Bind multiple quantities to an artist with separate calls. Coordinates are
-    checked in the artist's native units, before the axes' scale/projection.
+    Sequences follow element order (image cells in row-major order); include
+    IDs for NaN/masked elements paired with TSV rows marked NA/missing. A
+    scalar item can represent a constant-coordinate line/segment, e.g. a mean
+    hline. Bind multiple quantities to an artist with separate calls. Values
+    are checked in native units; axes clipping is checked in display space.
     """
 
     def __init__(self):
@@ -271,10 +272,10 @@ class FigureBindings:
         self._marks.append(_Binding(artist, keys, scalar, axis, transform, rtol, atol))
 
     def bind_count(self, *, panel, series, item, count_from_observations=True):
-        """Require an n row to equal the number of independently bound observation IDs.
+        """Check n against distinct bound observation and undrawn input IDs.
 
-        Rows with numeric observations in the same panel/series are checked
-        automatically; False adds no explicit check beyond those automatic ones.
+        Rows with numeric observations or input items in the same panel/series
+        are checked automatically; False adds no explicit check.
         """
         if count_from_observations:
             self._counts.add((panel, series, item))
@@ -308,9 +309,18 @@ def _display_inventory(fig, schematic_panels, bindings):
     from matplotlib.patches import Patch
     from matplotlib.spines import Spine
 
-    display = set()
+    display, missing_only = set(), set()
     decorative = bindings._decorative if bindings is not None else set()
     schematic_axes = bindings._schematic_axes if bindings is not None else set()
+
+    def has_points(artist, points):
+        if np.isfinite(points).all(axis=1).any():
+            return True
+        if np.isnan(points).any():
+            # Explicitly bound missing elements can be checked, but not counted
+            # as drawn marks or used to satisfy the blank-figure check.
+            missing_only.add(artist)
+        return False
 
     def has_geometry(artist):
         alpha = artist.get_alpha()
@@ -318,10 +328,10 @@ def _display_inventory(fig, schematic_panels, bindings):
             return False
         if isinstance(artist, Line2D):
             paints = artist.get_linestyle() != "None" or artist.get_marker() not in (None, "None", "", " ")
-            return paints and bool(np.isfinite(artist.get_xydata()).all(axis=1).any())
+            return paints and has_points(artist, artist.get_xydata())
         if isinstance(artist, PathCollection):
             offsets = np.ma.asarray(artist.get_offsets(), dtype=float).filled(np.nan)
-            return bool(artist.get_paths()) and bool(np.isfinite(offsets).all(axis=1).any())
+            return bool(artist.get_paths()) and has_points(artist, offsets)
         if isinstance(artist, QuadMesh):
             return bool(artist.get_coordinates().size)
         if isinstance(artist, Collection):
@@ -352,11 +362,87 @@ def _display_inventory(fig, schematic_panels, bindings):
                 visit(child)
 
     visit(fig)
-    return display
+    return display, display | missing_only
+
+
+def _view_box(artist):
+    """Return a tolerant axes view box in display coordinates, if clipped."""
+    import numpy as np
+
+    ax = artist.axes
+    if ax is None or not artist.get_clip_on():
+        return None
+    limits = np.asarray((ax.get_xlim(), ax.get_ylim()), dtype=float)  # Resolve stale autoscale first.
+    if (not np.isfinite(limits).all() or np.any(limits[:, 0] == limits[:, 1]) or
+            ax.bbox.width <= 0 or ax.bbox.height <= 0):
+        return None
+    return ax.bbox.padded(1e-7)
+
+
+def _clipped_points(artist, points, transform):
+    import numpy as np
+
+    box = _view_box(artist)
+    if box is None:
+        return np.zeros(len(points), dtype=bool)
+    x, y = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan)).T
+    return ~((box.xmin <= x) & (x <= box.xmax) & (box.ymin <= y) & (y <= box.ymax))
+
+
+def _clipped_paths(artist, paths, *, filled=False):
+    import numpy as np
+    from matplotlib.path import Path as MplPath
+
+    box = _view_box(artist)
+    if box is None:
+        return [False] * len(paths)
+
+    def intersects(path):
+        screen = artist.get_transform().transform_path(path)
+        finite = np.isfinite(screen.vertices).all(axis=1)
+        if not finite.any():
+            return False
+        if filled:
+            return finite.all() and screen.intersects_bbox(box, filled=True)
+        # Do not connect separate stroke runs across NaNs or MOVETO boundaries.
+        breaks = ~finite
+        if screen.codes is not None:
+            breaks |= screen.codes == MplPath.MOVETO
+        if not breaks.any():
+            return screen.intersects_bbox(box, filled=False)
+        for vertices in np.split(screen.vertices, np.flatnonzero(breaks)):
+            vertices = vertices[np.isfinite(vertices).all(axis=1)]
+            if len(vertices) and MplPath(vertices).intersects_bbox(box, filled=False):
+                return True
+        return False
+
+    return [not intersects(path) for path in paths]
+
+
+def _clipped_image_cells(artist, shape):
+    import numpy as np
+
+    rows, cols = shape
+    box = _view_box(artist)
+    if box is None:
+        return np.zeros(rows * cols, dtype=bool)
+    left, right, bottom, top = artist.get_extent()
+    if artist.origin == "upper":
+        bottom, top = top, bottom
+    x, y = np.meshgrid(np.linspace(left, right, cols + 1), np.linspace(bottom, top, rows + 1))
+    screen = artist.get_transform().transform(np.column_stack((x.ravel(), y.ravel())))
+    screen_x, screen_y = screen.reshape(rows + 1, cols + 1, 2).transpose(2, 0, 1)
+
+    def corners(coord):
+        return np.stack((coord[:-1, :-1], coord[1:, :-1], coord[:-1, 1:], coord[1:, 1:]))
+
+    x, y = corners(screen_x), corners(screen_y)
+    return ~((x.max(axis=0) >= box.xmin) & (x.min(axis=0) <= box.xmax) &
+             (y.max(axis=0) >= box.ymin) & (y.min(axis=0) <= box.ymax)).ravel()
 
 
 def _binding_geometry(binding, artists):
-    """Return one array of coordinates per item, or None for unsupported encodings."""
+    """Return item coordinates and view clipping flags, or None if unsupported."""
     import numpy as np
     from matplotlib.collections import LineCollection, PathCollection
     from matplotlib.image import AxesImage, BboxImage, FigureImage
@@ -366,22 +452,34 @@ def _binding_geometry(binding, artists):
     axis = binding.axis
     if artists and all(isinstance(artist, Rectangle) for artist in artists):
         if axis in ("x", "y", "height", "width"):
-            return [getattr(artist, f"get_{axis}")() for artist in artists]
+            coords = [getattr(artist, f"get_{axis}")() for artist in artists]
+            clipped = [_clipped_paths(artist, [artist.get_path()],
+                                      filled=bool(artist.get_facecolor()[3] or artist.get_hatch()))[0]
+                       for artist in artists]
+            return coords, clipped
         return None
     if len(artists) != 1:
         return None
     artist = artists[0]
     if isinstance(artist, Line2D) and axis in ("x", "y"):
-        coords = artist.get_xydata()[:, int(axis == "y")]
-        return [coords] if binding.scalar else coords
+        points = artist.get_xydata()
+        coords = points[:, int(axis == "y")]
+        if binding.scalar and artist.get_linestyle() != "None":
+            return [coords], _clipped_paths(artist, [artist.get_path()])
+        clipped = _clipped_points(artist, points, artist.get_transform())
+        return ([coords], [clipped.all()]) if binding.scalar else (coords, clipped)
     if isinstance(artist, PathCollection) and axis in ("x", "y"):
-        return artist.get_offsets()[:, int(axis == "y")]
+        points = artist.get_offsets()
+        return points[:, int(axis == "y")], _clipped_points(artist, points, artist.get_offset_transform())
     if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
-        return [segment[:, int(axis.endswith("y"))] for segment in artist.get_segments()]
+        segments = [np.asarray(segment).reshape(-1, 2) for segment in artist.get_segments()]
+        coords = [segment[:, int(axis.endswith("y"))] if len(segment) else [np.nan] for segment in segments]
+        return coords, _clipped_paths(artist, artist.get_paths())
     if isinstance(artist, (AxesImage, BboxImage, FigureImage)) and axis == "value":
         data = artist.get_array()
         if data is not None and data.ndim == 2:
-            return data.ravel()
+            clipped = _clipped_image_cells(artist, data.shape) if isinstance(artist, AxesImage) else [False] * data.size
+            return data.ravel(), clipped
     return None
 
 
@@ -395,26 +493,27 @@ def _artist_label(artist):
 def _mark_coverage(values, *, fig=None, bindings=None):
     expected = {key: value for key, value in values.items()
                 if value is not None and key[2] not in _NON_DISPLAY_RECORDS and key[4] != "n"}
-    observations = defaultdict(set)
+    missing_records = {key for key, value in values.items()
+                       if value is None and key[2] not in _NON_DISPLAY_RECORDS}
+    observations, inputs = defaultdict(set), defaultdict(set)
     for panel, series, record, item, _ in expected:
         if record == "observation":
             observations[panel, series].add(item)
+    for panel, series, record, item, quantity in values:
+        if record == "input" and quantity != "n":
+            inputs[panel, series].add(item)
     count_rows = {key: value for key, value in values.items()
                   if key[2] not in _NON_DISPLAY_RECORDS and key[4] == "n"}
-    counts = {key for key in count_rows if observations[key[:2]]}
+    counts = {key for key in count_rows if observations[key[:2]] or inputs[key[:2]]}
     panel_types = defaultdict(set)
     for panel, _, record, _, _ in values:
         panel_types[panel].add(record)
     schematic_panels = {panel for panel, records in panel_types.items() if records == {"schematic"}}
     schematic_only = panel_types.keys() == schematic_panels
 
-    display = set()
-    if fig is not None:
-        display = _display_inventory(fig, schematic_panels, bindings)
-        if expected and not display:
-            raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist")
+    display, bindable = _display_inventory(fig, schematic_panels, bindings) if fig is not None else (set(), set())
 
-    bound, claimed_artists, checked, matched = set(), set(), set(), set()
+    bound, claimed_artists, checked, matched, missing_matched = set(), set(), set(), set(), set()
     mismatches, unsupported, unchecked_counts = [], [], []
     if bindings is not None:
         import numpy as np
@@ -424,35 +523,45 @@ def _mark_coverage(values, *, fig=None, bindings=None):
             claimed_artists.update(artists)
             bound.update(key for key in binding.keys if key in expected)
             for key in binding.keys:
-                if key not in expected:
-                    mismatches.append(f"{key}: no plotted numeric record in the TSV")
-            coords = _binding_geometry(binding, artists) if artists and all(a in display for a in artists) else None
-            if coords is None:
+                if key not in expected and key not in missing_records:
+                    mismatches.append(f"{key}: no plotted numeric or missing record in the TSV")
+            geometry = _binding_geometry(binding, artists) if artists and all(a in bindable for a in artists) else None
+            if geometry is None:
                 unsupported.append(f"{binding.keys[0]}: {type(binding.artist).__name__} / {binding.axis} "
                                    "has no supported visible encoding in this figure")
                 continue
+            coords, clipped = geometry
             if len(coords) != len(binding.keys):
                 mismatches.append(f"{binding.keys[0]}: {len(binding.keys)} bound items for "
                                   f"{len(coords)} plotted elements; match their order and length")
                 continue
-            for key, actual in zip(binding.keys, coords):
-                if key not in expected:
+            for key, coordinate, outside in zip(binding.keys, coords, clipped):
+                if key not in expected and key not in missing_records:
+                    continue
+                actual = np.ma.asarray(coordinate, dtype=float).filled(np.nan)
+                if key in missing_records:
+                    if actual.size and np.isnan(actual).all():
+                        missing_matched.add(key)
+                    else:
+                        shown = np.array2string(actual, threshold=5)
+                        mismatches.append(f"{key}: expected NA on {binding.axis}, plotted {shown}")
                     continue
                 checked.add(key)
                 try:
                     target = float(expected[key])
                     if binding.transform is not None:
                         target = float(binding.transform(target))
-                except (ValueError, OverflowError, TypeError, ArithmeticError) as exc:
+                except (TypeError, ValueError, ArithmeticError) as exc:
                     mismatches.append(f"{key}: could not transform source value ({exc})")
                     continue
-                actual = np.ma.asarray(actual, dtype=float).filled(np.nan)
-                if (math.isfinite(target) and actual.size and np.isfinite(actual).all() and
+                if not (math.isfinite(target) and actual.size and np.isfinite(actual).all() and
                         (np.abs(actual - target) <= binding.atol + binding.rtol * abs(target)).all()):
-                    matched.add(key)
-                else:
                     shown = np.array2string(actual, threshold=5)
                     mismatches.append(f"{key}: expected {target:g} on {binding.axis}, plotted {shown}")
+                elif outside:
+                    mismatches.append(f"{key}: bound mark is clipped outside the axes view or has no drawable position")
+                else:
+                    matched.add(key)
 
         found_counts = set()
         for key in count_rows:
@@ -470,9 +579,12 @@ def _mark_coverage(values, *, fig=None, bindings=None):
         if bindings is None or matched_items[key[:2]] != observations[key[:2]]:
             unchecked_counts.append(key)
             continue
-        actual = len(matched_items[key[:2]])
+        actual = len(matched_items[key[:2]] | inputs[key[:2]])
         if count_rows[key] != actual:
-            mismatches.append(f"{key}: expected n={count_rows[key]}, found {actual} bound observation IDs")
+            mismatches.append(f"{key}: expected n={count_rows[key]}, found {actual} distinct observation/input IDs")
+
+    if fig is not None and expected and not display and not mismatches:
+        raise ValueError("Blank figure: numeric TSV records require a visible data-bearing artist")
 
     unbound_records = sorted(expected.keys() - bound)
     unbound_artists = sorted(_artist_label(artist) for artist in display - claimed_artists)
@@ -489,6 +601,7 @@ def _mark_coverage(values, *, fig=None, bindings=None):
         "mismatched": len(mismatches), "unbound_records": len(unbound_records),
         "unbound_artists": len(unbound_artists), "unsupported": len(unsupported),
         "counts_expected": len(counts), "counts_checked": len(counts) - len(unchecked_counts),
+        "missing_checked": len(missing_matched), "verified_missing_record_keys": sorted(missing_matched),
         "mismatches": mismatches, "unbound_record_keys": unbound_records,
         "unbound_artist_labels": unbound_artists, "unsupported_bindings": unsupported,
         "unchecked_count_keys": unchecked_counts,

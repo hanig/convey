@@ -518,12 +518,40 @@ def test_extra_mark_requires_binding_or_explicit_decoration(tmp_path):
 
 def test_input_and_equivalent_duplicate_rows_do_not_add_display_obligations(tmp_path):
     fig, _, bindings, rows = two_observations()
-    rows.extend([row(series="Slow", record="input", item="baseline", quantity="y", value=100),
+    rows.extend([row(series="Slow", record="input", item="slow-1", quantity="y", value=100),
                  dict(rows[0], value="2.0"), dict(rows[3], value=2)])
     report = export.export_figure(fig, tmp_path / "input", rows, "B", bindings=bindings,
                                   strict=True, render_png=False)["mark_to_record"]
     assert report["status"] == "passed" and report["expected"] == report["checked"] == 3
     assert report["counts_expected"] == report["counts_checked"] == 1
+
+
+def test_count_includes_99_undrawn_input_items_and_one_bound_observation(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    point = ax.scatter([0], [0.42])
+    bindings.bind(point, panel="B", series="method", items="item-0", quantity="y")
+    rows = [row(record="observation", item="item-0", quantity="y", value=0.42),
+            row(record="stat", quantity="n", value=100)]
+    rows.extend(row(record="input", item=f"item-{i}", quantity="y", value=i) for i in range(1, 100))
+    report = export.export_figure(fig, tmp_path / "input-sample", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == report["expected"] == 1
+    assert report["counts_checked"] == report["counts_expected"] == 1
+
+
+def test_summary_without_observation_or_input_items_has_no_automatic_count_check(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    summary, = ax.plot([0], [0.78], "o")
+    bindings.bind(summary, panel="B", series="method", items="dataset", quantity="mean", record="summary")
+    rows = [row(), row(record="stat", quantity="n", value=100)]
+    args = fig, tmp_path / "summary-only", rows, "B"
+    report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["counts_checked"] == report["counts_expected"] == 0
+    bindings.bind_count(panel="B", series="method", item="dataset")
+    with pytest.raises(ValueError, match="expected n=100, found 0 distinct observation/input IDs"):
+        export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
 
 
 @pytest.mark.parametrize("explicit", [False, True])
@@ -532,7 +560,7 @@ def test_observation_id_count_is_verified(tmp_path, explicit):
     if explicit:
         bindings.bind_count(panel="B", series="Slow", item="average")
     rows[-1]["value"] = 3
-    with pytest.raises(ValueError, match="expected n=3, found 2 bound observation IDs"):
+    with pytest.raises(ValueError, match="expected n=3, found 2 distinct observation/input IDs"):
         export.export_figure(fig, tmp_path / "wrong-n", rows, "B", bindings=bindings)
 
 
@@ -586,6 +614,116 @@ def test_unsupported_encoding_cannot_be_certified(tmp_path):
     assert "FancyBboxPatch" in report["unsupported_bindings"][0]
     with pytest.raises(ValueError, match="1 unsupported bindings"):
         export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_numeric_scatter_outside_axes_view_is_rejected(tmp_path, strict):
+    fig, ax = plt.subplots()
+    ax.set(xlim=(-1, 1), ylim=(0, 1))
+    point = ax.scatter([0], [2])
+    bindings = export.FigureBindings()
+    bindings.bind(point, panel="B", series="method", items="hidden", quantity="y")
+    rows = [row(record="observation", item="hidden", quantity="y", value=2)]
+    with pytest.raises(ValueError, match="Mark-to-record mismatch: .*hidden.*clipped outside the axes view"):
+        export.export_figure(fig, tmp_path / "hidden", rows, "B", bindings=bindings, strict=strict)
+    assert not list(tmp_path.iterdir())
+
+
+def test_intersecting_segments_and_bars_in_inverted_axes_are_visible(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    ax.set(xlim=(101, 100), ylim=(101, 100))
+    bindings = export.FigureBindings()
+    artists = [ax.hlines(100.5, 99, 102), ax.vlines(100.5, 99, 102), ax.axhline(100.25),
+               ax.bar([100.6], [3], bottom=99, width=.1), ax.scatter([101], [100.4]),
+               ax.scatter([100.4], [100 - .005], clip_on=False)]
+    rows = []
+    for i, (artist, axis, value) in enumerate(zip(artists, ("segments_y", "segments_x", "y", "height", "y", "y"),
+                                                  (100.5, 100.5, 100.25, 3, 100.4, 100 - .005))):
+        item = str(i)
+        bindings.bind(artist, panel="B", series="method", items=item, quantity="y", axis=axis)
+        rows.append(row(record="observation", item=item, quantity="y", value=value))
+    report = export.export_figure(fig, tmp_path / "intersects", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == len(artists)
+
+
+@pytest.mark.parametrize("kind", ["segments", "bar", "line", "line with gap", "marker-only line", "image"])
+def test_clipped_segment_bar_line_or_image_cell_cannot_be_certified(tmp_path, kind):
+    fig, ax = plt.subplots()
+    if kind == "segments":
+        artist, axis, value = ax.hlines(0.5, 2, 3), "segments_y", 0.5
+    elif kind == "bar":
+        artist, axis, value = ax.bar([3], [0.5]), "height", 0.5
+    elif kind == "line":
+        artist, axis, value = ax.axvline(2), "x", 2
+    elif kind == "line with gap":
+        artist, = ax.plot([-2, np.nan, 3], [0.5] * 3)
+        axis, value = "y", 0.5
+    elif kind == "marker-only line":
+        artist, = ax.plot([-2, 3], [0.5, 0.5], "o")
+        axis, value = "y", 0.5
+    else:
+        artist, axis, value = ax.imshow([[2]], extent=(2, 3, 2, 3)), "value", 2
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items="offscreen", quantity="y", axis=axis)
+    rows = [row(record="observation", item="offscreen", quantity="y", value=value)]
+    with pytest.raises(ValueError, match="offscreen.*clipped outside the axes view"):
+        export.export_figure(fig, tmp_path / kind, rows, "B", bindings=bindings, strict=True)
+
+
+def image_with_missing_cell():
+    fig, ax = plt.subplots(figsize=(2, 2))
+    image = ax.imshow([[0, np.nan], [1, 2]], cmap=mpl.colormaps["viridis"].with_extremes(bad="white"))
+    bindings = export.FigureBindings()
+    # Bind in row-major order: the second image element has the source ID c3.
+    bindings.bind(image, panel="B", series="method", record="cell", quantity="cell", axis="value",
+                  items=("c1", "c3", "c2", "c4"))
+    rows = [row(record="cell", item=f"c{i}", quantity="cell", value=value,
+                note="missing" if value == "NA" else "") for i, value in enumerate((0, 1, "NA", 2), 1)]
+    return fig, bindings, rows
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_masked_cell_matches_tsv_missing_row(tmp_path, strict):
+    fig, bindings, rows = image_with_missing_cell()
+    report = export.export_figure(fig, tmp_path / "missing", rows, "B", bindings=bindings,
+                                  strict=strict, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["expected"] == report["checked"] == 3
+    assert report["missing_checked"] == 1
+    assert report["verified_missing_record_keys"] == [("B", "method", "cell", "c3", "cell")]
+
+
+@pytest.mark.parametrize("case", ["numeric source", "numeric image"])
+def test_mismatch_between_numeric_and_missing_values(tmp_path, case):
+    fig, bindings, rows = image_with_missing_cell()
+    if case == "numeric source":
+        rows[2].update(value=0.5, note="")
+        message = r"c3.*expected 0\.5 on value, plotted nan"
+    else:
+        fig.axes[0].images[0].set_data([[0, 0.5], [1, 2]])
+        message = r"c3.*expected NA on value, plotted 0\.5"
+    with pytest.raises(ValueError, match=message):
+        export.export_figure(fig, tmp_path / "mismatch", rows, "B", bindings=bindings, strict=True)
+
+
+@pytest.mark.parametrize("artist_kind", ["line", "scatter", "separate missing point"])
+def test_missing_line_and_scatter_elements_are_verified(tmp_path, artist_kind):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    if artist_kind == "separate missing point":
+        artists = [ax.scatter([0], [1]), ax.scatter([1], [np.nan])]
+        for artist, item in zip(artists, ("present", "missing")):
+            bindings.bind(artist, panel="B", series="method", items=item, quantity="y")
+    else:
+        artist = (ax.scatter([0, 1], [1, np.nan]) if artist_kind == "scatter" else
+                  ax.plot([0, 1], [1, np.nan], "o-")[0])
+        bindings.bind(artist, panel="B", series="method", items=("present", "missing"), quantity="y")
+    rows = [row(record="observation", item="present", quantity="y", value=1),
+            row(record="observation", item="missing", quantity="y", value="NA", note="missing")]
+    report = export.export_figure(fig, tmp_path / "missing", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == report["missing_checked"] == 1
 
 
 @pytest.mark.parametrize("kind", ["AxesImage", "FigureImage", "BboxImage"])
