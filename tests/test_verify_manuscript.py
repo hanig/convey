@@ -57,6 +57,31 @@ def test_code_exempts_comments_but_not_prose_after_it(verifier):
     assert [hit.line for hit in verifier.check_hygiene(text)] == [9, 17]
 
 
+def test_escaped_comment_openers_are_literal_but_double_escape_is_not(verifier):
+    text = r"\<!-- literal -->" + "\n" + r"\\<!-- delivered -->" + "\n" + r"\\\<!-- literal again -->"
+    hits = verifier.check_hygiene(text)
+    assert [(hit.line, hit.rule) for hit in hits] == [(2, "html_comment")]
+    assert verifier.visible_tokens(r"\<!-- literal -->") == ["<!--", "literal", "-->"]
+
+
+def test_indented_blocks_exempt_comments_and_paths_until_dedent(verifier):
+    text = ("    <!-- indented at start -->\n\n"
+            "\t/home/test-user/example\n \t<!-- also in code -->\n"
+            "<!-- source comment after dedent -->\n\n"
+            "    <!-- another code block -->\n")
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(5, "html_comment")]
+    assert verifier.visible_tokens("    <!-- literal -->\n") == ["<!--", "literal", "-->"]
+
+
+def test_indentation_does_not_exempt_paragraph_or_list_continuation(verifier):
+    text = ("A paragraph\n    <!-- cannot interrupt prose -->\n\n"
+            "1. A list item\nwith a lazy continuation\n\n    <!-- belongs to the list prose -->\n\n"
+            "       <!-- four extra spaces is genuine code inside the list -->\n\n"
+            "<!-- outside the list -->\n\n"
+            "A new top-level paragraph\n\n    <!-- separate code block after dedent -->\n")
+    assert [hit.line for hit in verifier.check_hygiene(text)] == [2, 7, 11]
+
+
 def test_comment_can_contain_fence_like_source(verifier):
     text = "<!-- notes:\n```md\n-->\n<!-- second -->\n"
     assert [hit.line for hit in verifier.check_hygiene(text)] == [1, 4]
@@ -84,6 +109,13 @@ def test_local_paths(verifier):
     assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path"), (2, "local_path")]
 
 
+@pytest.mark.parametrize("name", ["José", "Jose\u0301", "山田"])
+def test_unicode_usernames_in_local_paths(verifier, name):
+    text = (f"Input at /Users/{name}/private/data.csv.\n"
+            f"`/home/{name}/example` and https://example.org/home/{name}/public/\n")
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path")]
+
+
 @pytest.mark.parametrize("heading", ["Results", "Methods", "Discussion"])
 @pytest.mark.parametrize("phrase", [
     "In this revised version", "in this revision", "As requested by the reviewer",
@@ -95,8 +127,10 @@ def test_revision_narration_in_manuscript_body(verifier, heading, phrase):
     assert [(hit.line, hit.rule) for hit in hits] == [(3, "revision_narration")]
 
 
-@pytest.mark.parametrize("heading", ["Rebuttal", "Response to Reviewers", "Point-by-point response",
-                                     "Reviewer 2: Scope", "Change log", "Changelog"])
+@pytest.mark.parametrize("heading", [
+    "Rebuttal", "Response to Reviewers", "Point-by-point response", "Reviewer 2: Scope", "Change log", "Changelog",
+    "Reply to Reviewers", "Replies to Reviewer", "Author Response", "Authors’ Response", "Response Letter",
+])
 def test_response_section_scope_and_mode_overrides(verifier, heading):
     text = (f"# Paper\n## {heading}\n### Reviewer reply\nAs requested by the reviewer, reply.\n"
             "### Details\nIn this revision, reply again.\n## Discussion\nIn this revised version, results.\n")

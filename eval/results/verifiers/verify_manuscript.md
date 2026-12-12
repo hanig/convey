@@ -1,6 +1,6 @@
 # C8: manuscript verifier acceptance
 
-The checker found both known leaked HTML comments in one archived rebuttal. It raised no false flags on the 10 checked artifacts, including the reviewer reply with a revision phrase and the public rebuttal. All nine seeded checks passed.
+The checker found both known leaked HTML comments in one archived rebuttal. It raised no false flags on the 10 checked artifacts, including the reviewer reply with a revision phrase and the public rebuttal. All 13 seeded checks passed.
 
 | Level | Known positives | True positives | False flags | Missed in scope | Unexamined |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -11,4 +11,6 @@ The checker found both known leaked HTML comments in one archived rebuttal. It r
 
 **Seeds:** Injected comment, local path and Results revision narration all failed hygiene. The same phrase in a Rebuttal section and literals in code passed. The cosmetic check accepted formatting-only changes and rejected a changed number. The inventory preserved `−0.42` → `−0.43` with U+2212 and reported no multiset change when group values were swapped, while explicitly warning that this does not establish semantic or group-assignment preservation.
 
-**Checker:** Git blob `7385afec4406c9730f89658400240a8bdd412323`; Python 3.12.14. The [machine-readable report](verify_manuscript.json) records the checker and corpus SHA-256 hashes, opaque artifact IDs, finding locations, and seed results without source excerpts or private paths.
+After review, four additional seeds passed: indented code, an escaped comment opener, a Unicode username in a local path, and a “Reply to Reviewers” heading.
+
+**Checker:** Git blob `064968663a7df458bc0b365f689170d77f35d67b`; Python 3.12.14. The [machine-readable report](verify_manuscript.json) records the checker and corpus SHA-256 hashes, opaque artifact IDs, finding locations, and seed results without source excerpts or private paths.

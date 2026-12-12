@@ -42,7 +42,12 @@ _FENCE = (
     rf"^(?P<quote>{_QUOTE_PREFIX})(?P<indent>[ ]{{0,3}})(?P<list_marker>{_LIST_MARKER})?"
     r"(?:(?P<backticks>`{3,})[^`\n]*|(?P<tildes>[~]{3,})[^\n]*)$"
 )
-_EVENTS = re.compile(rf"(?P<fence>{_FENCE})|(?P<comment><!--)|(?P<ticks>`+)", re.M)
+_INDENT = re.compile(r"[ \t]*")
+_LIST_ITEM = re.compile(r"[ \t]*(?:[-+*]|[0-9]{1,9}[.)])([ \t]+)")
+_THEMATIC = re.compile(r"^[ ]{0,3}(?:(?:-[ \t]*){3,}|(?:[*][ \t]*){3,}|(?:_[ \t]*){3,})$")
+_EVENTS = re.compile(
+    rf"(?P<fence>{_FENCE})|(?P<indented>^(?:[ ]{{4}}|[ ]{{0,3}}\t))|(?P<comment><!--)|(?P<ticks>`+)", re.M
+)
 _TEX_START = r"\\begin\{(?P<environment>verbatim\*?|Verbatim|lstlisting|minted)\}"
 _TEX_VERB = r"\\verb\*?(?P<delimiter>[^\w\s])(?P<literal>[^\n]*?)(?P=delimiter)"
 _TEX_EVENTS = re.compile(
@@ -52,14 +57,17 @@ _TICKS = re.compile(r"`+")
 _BLOCK_BREAK = (
     rf"(?:[ \t]*(?=\n|$)|[ ]{{0,3}}(?:>|#{{1,6}}[ \t]|`{{3,}}|[~]{{3,}}|{_LIST_MARKER}))"
 )
-_LOCAL_PATH = re.compile(r"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/[A-Za-z0-9._-]+/")
+_LOCAL_PATH = re.compile(
+    r"""(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/[^\s/\\"'`<>()\[\]{},;:]+/"""
+)
 _ATX = re.compile(r"^[ ]{0,3}(#{1,6})(?:[ \t]+|$)(.*)$")
 _SETEXT = re.compile(r"^[ ]{0,3}(=+|-+)[ \t]*$")
 _TEX_HEADING = re.compile(r"^\s*\\(chapter|section|subsection|subsubsection)\*?\s*\{([^{}]+)\}")
 _TEX_LEVEL = {"chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
 _REBUTTAL = re.compile(
-    r"^[ \t*_]*(?:\d+[.)][ \t]+)?(?:authors?'?\s+)?"
-    r"(?:rebuttal|responses?\s+to\s+(?:the\s+)?reviewers?|point[-–— ]by[-–— ]point|"
+    r"^[ \t*_]*(?:\d+[.)][ \t]+)?(?:author(?:s['’]?|['’]s)?\s+)?"
+    r"(?:rebuttal|(?:responses?|reply|replies)\s+to\s+(?:the\s+)?reviewers?|"
+    r"author(?:s['’]?|['’]s)?\s+responses?|response\s+letter|point[-–— ]by[-–— ]point|"
     r"reviewer\s*#?\s*\d+|change\s*log)\b", re.I
 )
 _REVIEWER_QUOTE = re.compile(r"^[*_'\"“ \t]*Reviewer\b", re.I)
@@ -142,6 +150,55 @@ def _fenced_region(text: str, opening: re.Match) -> _Region:
     return _Region(opening.start(), pos, "fence", "\n" + "".join(lines) + "\n")
 
 
+def _preceding_line(text: str, start: int) -> tuple[int, str]:
+    previous = text.rfind("\n", 0, start - 1) + 1
+    return previous, text[previous:start - 1]
+
+
+def _list_content_indent(text: str, start: int, width: int) -> int:
+    """Find a containing list item, allowing lazy lines of its paragraph."""
+    paragraph_indent = width
+    while start and width:
+        start, line = _preceding_line(text, start)
+        if not line.strip():
+            width = paragraph_indent
+            continue
+        if (item := _LIST_ITEM.match(line)) and not _THEMATIC.fullmatch(line):
+            marker_end = len(line[:item.start(1)].expandtabs(4))
+            padding = len(item[0].expandtabs(4)) - marker_end
+            content_indent = marker_end + (padding if padding <= 4 else 1)
+            if content_indent <= width:
+                return content_indent
+        indent = len(_INDENT.match(line)[0].expandtabs(4))
+        paragraph_indent = min(paragraph_indent, indent)
+        if re.match(_BLOCK_BREAK, line) or _THEMATIC.fullmatch(line) or line.lstrip().startswith("<!--"):
+            width = paragraph_indent
+    return 0
+
+
+def _indented_region(text: str, start: int) -> _Region | None:
+    if start and _preceding_line(text, start)[1].strip():
+        return None  # An indented code block cannot interrupt a paragraph.
+    width = len(_INDENT.match(text, start)[0].expandtabs(4))
+    required = 4 + _list_content_indent(text, start, width)
+    if width < required:
+        return None
+    pos = start
+    lines = []
+    while pos < len(text):
+        end = text.find("\n", pos)
+        end = len(text) if end < 0 else end + 1
+        line = text[pos:end].expandtabs(4)
+        if not line.strip():
+            lines.append("\n")
+        elif line.startswith(" " * required):
+            lines.append(line[required:])
+        else:
+            break
+        pos = end
+    return _Region(start, pos, "fence", "\n" + "".join(lines) + "\n")
+
+
 def _inline_block(text: str, start: int) -> tuple[int, str]:
     line_start = text.rfind("\n", 0, start) + 1
     quote_depth = _QUOTE.match(text, line_start)[0].count(">")
@@ -160,6 +217,8 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
     while match := events.search(text, pos):
         start, pos = match.span()
         if match["comment"]:
+            if _escaped(text, start):
+                continue
             close = text.find("-->", pos)
             region = _Region(start, len(text) if close < 0 else close + 3, "comment")
         elif latex:
@@ -172,6 +231,10 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
                 region = _Region(start, pos + close.end() if close else len(text), "fence")
         elif match["fence"]:
             region = _fenced_region(text, match)
+        elif match["indented"]:
+            region = _indented_region(text, start)
+            if region is None:
+                continue
         else:
             if _escaped(text, start):
                 # An escaped backtick can still be followed by a real opening run.
@@ -278,7 +341,6 @@ _EMPHASIS = tuple(re.compile(pattern) for pattern in (
     r"(?<!\w)(_{1,3})(?![\s_])([^\n]+?)(?<![\s_])\1(?!\w)",
     r"(?<![~])([~]{2})(?![\s~])([^\n]+?)(?<![\s~])\1(?![~])",
 ))
-_THEMATIC = re.compile(r"^[ ]{0,3}(?:(?:-[ \t]*){3,}|(?:[*][ \t]*){3,}|(?:_[ \t]*){3,})$")
 _TABLE_RULE = re.compile(r"^[ ]{0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$")
 
 
