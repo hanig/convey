@@ -57,8 +57,9 @@ _TICKS = re.compile(r"`+")
 _BLOCK_BREAK = (
     rf"(?:[ \t]*(?=\n|$)|[ ]{{0,3}}(?:>|#{{1,6}}[ \t]|`{{3,}}|[~]{{3,}}|{_LIST_MARKER}))"
 )
+_PATH_WORD = r"""[^\s/\\"'`<>()\[\]{},;:]+"""
 _LOCAL_PATH = re.compile(
-    r"""(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/[^\s/\\"'`<>()\[\]{},;:]+/"""
+    rf"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/{_PATH_WORD}(?: {_PATH_WORD})?/"
 )
 _ATX = re.compile(r"^[ ]{0,3}(#{1,6})(?:[ \t]+|$)(.*)$")
 _SETEXT = re.compile(r"^[ ]{0,3}(=+|-+)[ \t]*$")
@@ -177,8 +178,10 @@ def _list_content_indent(text: str, start: int, width: int) -> int:
 
 
 def _indented_region(text: str, start: int) -> _Region | None:
-    if start and _preceding_line(text, start)[1].strip():
-        return None  # An indented code block cannot interrupt a paragraph.
+    if start:
+        previous = _preceding_line(text, start)[1].rstrip("\r")
+        if previous.strip() and not (_ATX.match(previous) or _THEMATIC.fullmatch(previous)):
+            return None  # An indented code block cannot interrupt a paragraph.
     width = len(_INDENT.match(text, start)[0].expandtabs(4))
     required = 4 + _list_content_indent(text, start, width)
     if width < required:

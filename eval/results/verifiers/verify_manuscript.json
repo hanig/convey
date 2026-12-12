@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "acceptance": "C8",
-  "executed_at_utc": "2026-12-12T15:08:08+00:00",
+  "executed_at_utc": "2026-12-12T15:13:51+00:00",
   "checker": {
     "source_file": "skills/convey-manuscript/scripts/verify_manuscript.py",
-    "sha256": "51c9ee91a8121a2670564a16553747db8236a6ff8719c93e8e0e45afcc565936",
-    "git_blob": "064968663a7df458bc0b365f689170d77f35d67b",
-    "base_commit": "1c875fd66bc919602be5cd73fa9b57c8280523ce",
+    "sha256": "e164b51990f9255b5b8aa70465676d20a47cd0e66e0e618b281e93ab62612311",
+    "git_blob": "8da91c8b36ebfbc34c55f3fe82d50dcb1e720452",
+    "base_commit": "018fc8b94568590d0ae9b768cb2617e1c9a3fd6a",
     "python": "3.12.14"
   },
   "corpus": {
@@ -142,8 +142,8 @@
   ],
   "unexamined_artifact_ids": [],
   "seeded_mutations": {
-    "passed": 13,
-    "total": 13,
+    "passed": 15,
+    "total": 15,
     "cases": [
       {
         "id": "html-comment",
@@ -436,6 +436,46 @@
         "input_sha256": {
           "before": "4526482fac834f96a6681a3f6f8eec5bbc6e184af31153d9536b078a0dfccb7e",
           "after": "8f54f517cd84cba9e85a9f2d2c086726dc8c99301eaa0f94099b34518f852176"
+        }
+      },
+      {
+        "id": "indented-code-after-heading",
+        "expected": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "f97a62c5fc53831f9ac9186ae5eb3b1d30a6ca83d7fb57ef84a0f723b00d456c"
+        }
+      },
+      {
+        "id": "path-with-space",
+        "expected": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 1
+            }
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 1
+            }
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "e868cdd94e984be918c0da47ec9d1788cbe2d30e4417f8624c3e35bdb13a01c3"
         }
       }
     ]

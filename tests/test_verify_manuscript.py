@@ -73,6 +73,11 @@ def test_indented_blocks_exempt_comments_and_paths_until_dedent(verifier):
     assert verifier.visible_tokens("    <!-- literal -->\n") == ["<!--", "literal", "-->"]
 
 
+@pytest.mark.parametrize("block", ["# Results", "  ### Results", "---", "***", "___"])
+def test_indented_code_can_start_immediately_after_nonparagraph_block(verifier, block):
+    assert not verifier.check_hygiene(f"{block}\n    <!-- example -->\n")
+
+
 def test_indentation_does_not_exempt_paragraph_or_list_continuation(verifier):
     text = ("A paragraph\n    <!-- cannot interrupt prose -->\n\n"
             "1. A list item\nwith a lazy continuation\n\n    <!-- belongs to the list prose -->\n\n"
@@ -107,6 +112,13 @@ def test_local_paths(verifier):
         "Public path: /web/home/member/docs/.\n"
     )
     assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path"), (2, "local_path")]
+
+
+def test_home_path_username_can_have_a_space(verifier):
+    text = ("Data: /Users/Jane Doe/private/data.csv\n"
+            "The endpoint /Users/Jane is documented in the API; n/a otherwise.\n"
+            "URL: https://example.org/home/Jane Doe/public/data.csv\n")
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path")]
 
 
 @pytest.mark.parametrize("name", ["José", "Jose\u0301", "山田"])
