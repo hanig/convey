@@ -3,6 +3,9 @@
 
 The Markdown reader handles common scholarly markup, not every renderer extension.
 Unknown markup in cosmetic comparisons is retained rather than guessed away.
+Home-directory paths with spaces in the username are detected when quoted or when
+spaces are escaped with a backslash. Bare spaces in unquoted paths are ambiguous
+with prose such as "and/or" and are not treated as part of a path.
 """
 
 import argparse
@@ -35,7 +38,9 @@ COSMETIC_NOTE = (
     "not rendered output, link targets, or the semantics of formatting."
 )
 
-_QUOTE_PREFIX = r"(?:[ ]{0,3}>[ \t]?)*"
+# Consume the separator if present; don't backtrack into it to manufacture indentation.
+_QUOTE_MARKER = r"[ ]{0,3}>(?:[ \t]|(?![ \t]))"
+_QUOTE_PREFIX = rf"(?:{_QUOTE_MARKER})*"
 _QUOTE = re.compile(_QUOTE_PREFIX)
 _LIST_MARKER = r"(?:[-+*]|[0-9]{1,9}[.)])[ \t]+"
 _FENCE = (
@@ -46,7 +51,8 @@ _INDENT = re.compile(r"[ \t]*")
 _LIST_ITEM = re.compile(r"[ \t]*(?:[-+*]|[0-9]{1,9}[.)])([ \t]+)")
 _THEMATIC = re.compile(r"^[ ]{0,3}(?:(?:-[ \t]*){3,}|(?:[*][ \t]*){3,}|(?:_[ \t]*){3,})$")
 _EVENTS = re.compile(
-    rf"(?P<fence>{_FENCE})|(?P<indented>^(?:[ ]{{4}}|[ ]{{0,3}}\t))|(?P<comment><!--)|(?P<ticks>`+)", re.M
+    rf"(?P<fence>{_FENCE})|(?P<indented>^(?P<indent_quote>{_QUOTE_PREFIX})(?:[ ]{{4}}|[ ]{{0,3}}\t))|"
+    r"(?P<comment><!--)|(?P<ticks>`+)", re.M
 )
 _TEX_START = r"\\begin\{(?P<environment>verbatim\*?|Verbatim|lstlisting|minted)\}"
 _TEX_VERB = r"\\verb\*?(?P<delimiter>[^\w\s])(?P<literal>[^\n]*?)(?P=delimiter)"
@@ -57,9 +63,12 @@ _TICKS = re.compile(r"`+")
 _BLOCK_BREAK = (
     rf"(?:[ \t]*(?=\n|$)|[ ]{{0,3}}(?:>|#{{1,6}}[ \t]|`{{3,}}|[~]{{3,}}|{_LIST_MARKER}))"
 )
+_PATH_ROOT = r"/(?:Users|home)/"
 _PATH_WORD = r"""[^\s/\\"'`<>()\[\]{},;:]+"""
 _LOCAL_PATH = re.compile(
-    rf"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/{_PATH_WORD}(?: {_PATH_WORD})*/"
+    rf"(?:(?<![\w./-])|(?<=file://)){_PATH_ROOT}{_PATH_WORD}(?:\\ {_PATH_WORD})*/"
+    rf'''|"(?:file://)?{_PATH_ROOT}[^"\r\n/]+/[^"\r\n]*"'''
+    rf"""|'(?:file://)?{_PATH_ROOT}[^'\r\n/]+/[^'\r\n]*'"""
 )
 _ATX = re.compile(r"^[ ]{0,3}(#{1,6})(?:[ \t]+|$)(.*)$")
 _SETEXT = re.compile(r"^[ ]{0,3}(=+|-+)[ \t]*$")
@@ -135,7 +144,7 @@ def _fenced_region(text: str, opening: re.Match) -> _Region:
         end = len(text) if end < 0 else end + 1
         line = text[pos:end]
         if depth:
-            quote = re.match(rf"(?:[ ]{{0,3}}>[ \t]?){{{depth}}}", line)
+            quote = re.match(rf"(?:{_QUOTE_MARKER}){{{depth}}}", line)
             if quote is None:
                 break
             line = line[quote.end():]
@@ -156,11 +165,15 @@ def _preceding_line(text: str, start: int) -> tuple[int, str]:
     return previous, text[previous:start - 1]
 
 
-def _list_content_indent(text: str, start: int, width: int) -> int:
+def _list_content_indent(text: str, start: int, width: int, quote_prefix: re.Pattern) -> int:
     """Find a containing list item, allowing lazy lines of its paragraph."""
     paragraph_indent = width
     while start and width:
         start, line = _preceding_line(text, start)
+        quote = quote_prefix.match(line)
+        if quote is None:
+            break
+        line = line[quote.end():]
         if not line.strip():
             width = paragraph_indent
             continue
@@ -185,9 +198,11 @@ def _paragraph_after(line: str, in_paragraph: bool) -> bool:
                                       or (in_paragraph and _SETEXT.fullmatch(line))))
 
 
-def _indented_region(text: str, start: int) -> _Region | None:
-    width = len(_INDENT.match(text, start)[0].expandtabs(4))
-    required = 4 + _list_content_indent(text, start, width)
+def _indented_region(text: str, start: int, prefix: str) -> _Region | None:
+    depth = prefix.count(">")
+    quote_prefix = re.compile(rf"(?:{_QUOTE_MARKER}){{{depth}}}")
+    width = len(_INDENT.match(text, start + len(prefix))[0].expandtabs(4))
+    required = 4 + _list_content_indent(text, start, width, quote_prefix)
     if width < required:
         return None
     pos = start
@@ -195,7 +210,10 @@ def _indented_region(text: str, start: int) -> _Region | None:
     while pos < len(text):
         end = text.find("\n", pos)
         end = len(text) if end < 0 else end + 1
-        line = text[pos:end].expandtabs(4)
+        quote = quote_prefix.match(text, pos, end)
+        if quote is None:
+            break
+        line = text[quote.end():end].expandtabs(4)
         if not line.strip():
             lines.append("\n")
         elif line.startswith(" " * required):
@@ -209,7 +227,7 @@ def _indented_region(text: str, start: int) -> _Region | None:
 def _inline_block(text: str, start: int) -> tuple[int, str]:
     line_start = text.rfind("\n", 0, start) + 1
     quote_depth = _QUOTE.match(text, line_start)[0].count(">")
-    prefix = rf"(?:[ ]{{0,3}}>[ \t]?){{{quote_depth}}}" if quote_depth else ""
+    prefix = rf"(?:{_QUOTE_MARKER}){{{quote_depth}}}" if quote_depth else ""
     pattern = rf"\n(?:{prefix}{_BLOCK_BREAK}|(?!{prefix}))" if prefix else r"\n" + _BLOCK_BREAK
     match = re.compile(pattern).search(text, start)
     return (match.start() if match else len(text)), prefix
@@ -220,7 +238,7 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
     regions = []
     pos = 0
     inline_end, quote_prefix = 0, ""
-    paragraph_cursor, in_paragraph = 0, False
+    paragraph_cursor, paragraph_depth, in_paragraph = 0, 0, False
     events = _TEX_EVENTS if latex else _EVENTS
     while match := events.search(text, pos):
         start, pos = match.span()
@@ -242,11 +260,14 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
         elif match["indented"]:
             # Advance only through complete lines outside already consumed blocks.
             while (end := text.find("\n", paragraph_cursor, start)) >= 0:
-                in_paragraph = _paragraph_after(text[paragraph_cursor:end], in_paragraph)
-                paragraph_cursor = end + 1
-            if in_paragraph:
-                continue  # An indented code block cannot interrupt a paragraph.
-            region = _indented_region(text, start)
+                quote = _QUOTE.match(text, paragraph_cursor, end)
+                depth = quote[0].count(">")
+                in_paragraph = _paragraph_after(text[quote.end():end], in_paragraph and depth <= paragraph_depth)
+                paragraph_cursor, paragraph_depth = end + 1, depth
+            prefix = match["indent_quote"]
+            if in_paragraph and prefix.count(">") <= paragraph_depth:
+                continue  # An indented code block cannot interrupt a paragraph in its container.
+            region = _indented_region(text, start, prefix)
             if region is None:
                 continue
         else:
@@ -274,7 +295,8 @@ def _regions(text: str, *, latex: bool) -> list[_Region]:
                 paragraph_cursor, in_paragraph = pos, False
             elif region.kind == "comment":
                 line_start = text.rfind("\n", 0, start) + 1
-                if re.fullmatch(r"[ ]{0,3}", text[line_start:start]):
+                quote = _QUOTE.match(text, line_start, start)
+                if re.fullmatch(r"[ ]{0,3}", text[quote.end():start]):
                     # A standalone HTML comment is a block, even if it spans lines.
                     newline = text.find("\n", pos)
                     paragraph_cursor, in_paragraph = (len(text) if newline < 0 else newline + 1), False

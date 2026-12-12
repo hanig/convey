@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "acceptance": "C8",
-  "executed_at_utc": "2026-12-12T15:18:51+00:00",
+  "executed_at_utc": "2026-12-12T15:24:21+00:00",
   "checker": {
     "source_file": "skills/convey-manuscript/scripts/verify_manuscript.py",
-    "sha256": "dec53244d5087840643998733768ec731a97b4582f540205502556e7c9509aa3",
-    "git_blob": "d31b057966cba4105a450c980ea6661b85d1e4a8",
-    "base_commit": "6afd1e614a74a5c60cfeb64c86aee1435c18e24e",
+    "sha256": "060ebca9b539661107dce9ef1548ac8d052a936f05c60bf9d6465a7777a7393d",
+    "git_blob": "da1486e27044e9930ab4639f9e34a3f60506e808",
+    "base_commit": "2aabc2844ce16816e349035564332f48a277f102",
     "python": "3.12.14"
   },
   "corpus": {
@@ -142,8 +142,8 @@
   ],
   "unexamined_artifact_ids": [],
   "seeded_mutations": {
-    "passed": 18,
-    "total": 18,
+    "passed": 20,
+    "total": 20,
     "cases": [
       {
         "id": "html-comment",
@@ -454,31 +454,6 @@
         }
       },
       {
-        "id": "path-with-space",
-        "expected": {
-          "exit_code": 1,
-          "findings": [
-            {
-              "rule": "local_path",
-              "line": 1
-            }
-          ]
-        },
-        "observed": {
-          "exit_code": 1,
-          "findings": [
-            {
-              "rule": "local_path",
-              "line": 1
-            }
-          ]
-        },
-        "passed": true,
-        "input_sha256": {
-          "delivered": "e868cdd94e984be918c0da47ec9d1788cbe2d30e4417f8624c3e35bdb13a01c3"
-        }
-      },
-      {
         "id": "indented-code-after-setext",
         "expected": {
           "exit_code": 0,
@@ -509,7 +484,7 @@
         }
       },
       {
-        "id": "path-with-multiple-spaces",
+        "id": "escaped-path-with-space",
         "expected": {
           "exit_code": 1,
           "findings": [
@@ -530,7 +505,62 @@
         },
         "passed": true,
         "input_sha256": {
-          "delivered": "d6cafee9b981c36cc569d68e20fd54928ab66b1342da0ba20dabf258e700aa85"
+          "delivered": "e8dba35ca0adab252a93c7e087f2c962a0b3c6c628054c82f7850e5fc4111e27"
+        }
+      },
+      {
+        "id": "quoted-path-with-multiple-spaces",
+        "expected": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 1
+            }
+          ]
+        },
+        "observed": {
+          "exit_code": 1,
+          "findings": [
+            {
+              "rule": "local_path",
+              "line": 1
+            }
+          ]
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "1fec723ac9c4d73056be7874ef863e17b83401c40d146fff855a34c8ee58104b"
+        }
+      },
+      {
+        "id": "unquoted-path-prose-negatives",
+        "expected": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "14b384fd205632e37593277ce3c370de80c792fd8dcbe6b945c28c24a4afc147"
+        }
+      },
+      {
+        "id": "quoted-indented-code",
+        "expected": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "observed": {
+          "exit_code": 0,
+          "findings": []
+        },
+        "passed": true,
+        "input_sha256": {
+          "delivered": "08b3bb96a699b031425011c1e7bf332a6027b8cf63fb0b08fbe645ded720d3bc"
         }
       }
     ]

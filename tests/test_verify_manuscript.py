@@ -81,6 +81,26 @@ def test_indented_code_can_start_immediately_after_nonparagraph_block(verifier, 
     assert not verifier.check_hygiene(f"{block}\n    <!-- example -->\n")
 
 
+@pytest.mark.parametrize("text", [
+    "# Results\n\n>     <!-- literal example -->\n",
+    "> # Quoted heading\n>     <!-- literal example -->\n",
+    "> A quoted paragraph.\n>\n>     <!-- literal example -->\n",
+    "A paragraph directly before a nested quote.\n> >     <!-- literal example -->\n",
+    "> \t<!-- literal example -->\n",
+])
+def test_blockquote_indented_code_is_exempt(verifier, text):
+    assert not verifier.check_hygiene(text)
+
+
+def test_quote_separator_and_list_indentation_do_not_count_as_code(verifier):
+    text = (">    <!-- only three spaces after the separator -->\n\n"
+            "> A quoted paragraph\n>     <!-- cannot interrupt prose -->\n\n"
+            "> - A quoted list item\n>\n>     <!-- still list prose -->\n\n"
+            ">     <!-- real code, starts a new quote -->\n"
+            "<!-- no longer in that quote -->\n")
+    assert [hit.line for hit in verifier.check_hygiene(text)] == [1, 4, 8, 11]
+
+
 def test_indentation_does_not_exempt_paragraph_or_list_continuation(verifier):
     text = ("A paragraph\n    <!-- cannot interrupt prose -->\n\n"
             "1. A list item\nwith a lazy continuation\n\n    <!-- belongs to the list prose -->\n\n"
@@ -127,12 +147,22 @@ def test_local_paths(verifier):
     assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path"), (2, "local_path")]
 
 
-@pytest.mark.parametrize("name", ["Jane Doe", "Mary Jane Watson", "Élodie van de Meer"])
-def test_home_path_username_can_have_multiple_words(verifier, name):
-    text = (f"Data: /Users/{name}/private/data.csv\n"
-            "The endpoint /Users/Jane is documented in the API; n/a otherwise.\n"
-            f"URL: https://example.org/home/{name}/public/data.csv\n")
-    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [(1, "local_path")]
+def test_quoted_or_escaped_home_path_usernames_can_have_spaces(verifier):
+    text = ('Data: "/Users/Mary Jane Watson/private/data.csv"\n'
+            "Data: '/home/Élodie van de Meer/private/data.csv'\n"
+            r"Escaped: /Users/Jane\ Doe/private/data.csv" "\n"
+            r"Escaped: /Users/Mary\ Jane\ Watson/private/data.csv" "\n"
+            'A file URI: "file:///Users/Jane Doe/private/data.csv"\n')
+    assert [(hit.line, hit.rule) for hit in verifier.check_hygiene(text)] == [
+        (line, "local_path") for line in range(1, 6)
+    ]
+
+
+def test_unquoted_home_path_does_not_match_across_english_prose(verifier):
+    text = ("The endpoint /Users/Jane is documented in the API and n/a otherwise.\n"
+            "The /Users/Jane and/or /Users/John API endpoints are documented.\n"
+            'URL: "https://example.org/home/Jane Doe/public/data.csv"\n')
+    assert not verifier.check_hygiene(text)
 
 
 @pytest.mark.parametrize("name", ["José", "Jose\u0301", "山田"])
