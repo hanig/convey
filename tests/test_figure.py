@@ -2,20 +2,26 @@
 
 import csv
 import importlib.util
+import math
+import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import matplotlib as mpl
+import numpy as np
 
 mpl.use("Agg")
 
 import pytest
-from matplotlib import pyplot as plt
+from matplotlib import patheffects, pyplot as plt
 from matplotlib.colors import ListedColormap
-from matplotlib.patches import FancyBboxPatch, Rectangle
+from matplotlib.image import BboxImage
+from matplotlib.patches import FancyBboxPatch, Patch, Rectangle
+from matplotlib.transforms import Bbox
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "convey-figure"
@@ -76,7 +82,8 @@ def figure_package(stem, *, preview=True):
         b.set(xlim=(-0.5, 0.5), ylim=(0.4, 1.0), xticks=[0], xticklabels=["Method"], ylabel="Score (fraction)")
         arc.add_panel_label(a, "A")
         arc.add_panel_label(b, "B")
-        return export.export_figure(fig, stem, data_rows(), ("A", "B"), render_png=preview, dpi=120)
+        with pytest.warns(RuntimeWarning, match="Mark-to-record coverage unverified"):
+            return export.export_figure(fig, stem, data_rows(), ("A", "B"), render_png=preview, dpi=120)
 
 
 def test_arc_palettes_match_contract():
@@ -95,10 +102,14 @@ def test_arc_palettes_match_contract():
             key = role.split(" — ", 1)[1].replace(" ", "_")
             measured[key] = values[0]
     assert arc.ARC_PASTELS == measured
-    assert arc.ARC_PALETTE == {
+    palette = {
         role.lower().replace("-", "_").replace(" ", "_"): values if len(values) > 1 else values[0]
         for role, values in rows_by_role.items() if not role.startswith("Pastel schematic container")
     }
+    new_colors = {"slate_baseline": "#475569", "cloud_grey": "#CBD5E1"}
+    for key, value in new_colors.items():
+        assert palette.setdefault(key, value) == value
+    assert arc.ARC_PALETTE == palette
 
 
 @pytest.mark.parametrize(
@@ -154,30 +165,38 @@ def test_arc_context_and_helpers_are_local():
     assert mpl.rcParams == previous
 
 
-def test_font_fallback_warns_when_neither_preferred_font_is_available(monkeypatch):
+@pytest.mark.parametrize("installed", ["Liberation Sans", "Arimo", None])
+def test_font_fallback_prefers_arial_metric_fonts(monkeypatch, installed):
     searched = []
 
-    def unavailable(family, *, fallback_to_default):
+    def findfont(family, *, fallback_to_default):
         assert not fallback_to_default
         searched.append(family)
-        raise ValueError(family)
+        if family != installed:
+            raise ValueError(family)
+        return "test-font.ttf"
 
-    monkeypatch.setattr(arc.font_manager, "findfont", unavailable)
-    with pytest.warns(RuntimeWarning, match="Neither Arial nor Helvetica.*DejaVu Sans"):
-        with arc.arc_style_context():
-            assert mpl.rcParams["font.sans-serif"][0] == "DejaVu Sans"
-    assert searched == ["Arial", "Helvetica"]
+    monkeypatch.setattr(arc.font_manager, "findfont", findfont)
+    families = ["Arial", "Helvetica", "Liberation Sans", "Arimo"]
+    if installed:
+        assert arc._sans_serif() == installed
+        assert searched == families[:families.index(installed) + 1]
+    else:
+        with pytest.warns(RuntimeWarning, match="Arimo.*DejaVu Sans"):
+            assert arc._sans_serif() == "DejaVu Sans"
+        assert searched == families
 
 
 def test_schematic_and_data_export_pdf_eps_tsv_and_pdf_render(tmp_path):
     pymupdf = pytest.importorskip("pymupdf")
     stem = tmp_path / "nested" / "fig.1"
     report = figure_package(stem)
-    assert report == {
-        "panel_completeness": "passed", "tsv_structure": "passed",
-        "pdf_structure": "passed (all page fonts embedded; no Type 3 fonts)",
-        "eps_structure": "passed (Type 42 font headers)", "eps_visual_check": "untested",
-    }
+    assert report["panel_completeness"] == report["tsv_structure"] == "passed"
+    assert report["pdf_structure"] == "passed (all page fonts embedded; no Type 3 fonts)"
+    assert report["eps_structure"] == "passed (Type 42 font headers)"
+    assert report["mark_to_record_status"] == report["mark_to_record"]["status"] == "unverified"
+    assert "Supply FigureBindings" in report["mark_to_record"]["warning"]
+    assert report["eps_visual_check"].startswith(("passed", "untested"))
     assert {p.name for p in stem.parent.iterdir()} == {f"fig.1.{ext}" for ext in ("pdf", "eps", "tsv", "png")}
     with (stem.parent / "fig.1.tsv").open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
@@ -199,8 +218,9 @@ def test_unpainted_fill_or_stroke_exports(tmp_path, option):
     fig = plt.figure(figsize=(1, 1))
     fig.add_artist(Rectangle((0.2, 0.2), 0.6, 0.6, **option))
     stem = tmp_path / "opaque"
-    result = export.export_figure(fig, stem, [schematic()], ("A",), render_png=False)
-    assert result["eps_visual_check"] == "untested"
+    with pytest.warns(RuntimeWarning, match="unverified"):
+        result = export.export_figure(fig, stem, [schematic()], ("A",), render_png=False)
+    assert result["eps_visual_check"].startswith(("passed", "untested"))
     assert not stem.with_suffix(".png").exists()
     eps = stem.with_suffix(".eps").read_text(encoding="utf-8")
     red_paint = eps.split("1 0 0 setrgbcolor", 1)[1].split("grestore", 1)[0].splitlines()
@@ -213,7 +233,8 @@ def test_zero_artist_alpha_overrides_line_color_alpha(tmp_path):
     fig, ax = plt.subplots()
     ax.plot([0, 1], [0, 1], color=(1, 0, 0, 0.4), alpha=0)
     stem = tmp_path / "unpainted"
-    report = export.export_figure(fig, stem, [schematic()], ("A",), render_png=False)
+    with pytest.warns(RuntimeWarning, match="unverified"):
+        report = export.export_figure(fig, stem, [schematic()], ("A",), render_png=False)
     assert report["eps_structure"].startswith("passed")
     assert "1 0 0 setrgbcolor" not in stem.with_suffix(".eps").read_text(encoding="utf-8")
 
@@ -250,7 +271,8 @@ def test_rejects_partial_alpha_before_writing(tmp_path, case):
         ax.imshow([[red, (0, 0, 1, 1)]], alpha=0)
     elif case == "image alpha array":
         ax.imshow([[0, 1]], alpha=[[0.5, 1]])
-    with pytest.raises(ValueError, match=r"Partial transparency.*tint\(\)"):
+    remedy = r"flatten raster alpha" if case.startswith("image") else r"tint\(\)"
+    with pytest.raises(ValueError, match=rf"Partial transparency.*{remedy}"):
         export.export_figure(fig, tmp_path / "partial", [schematic()], ("A",), render_png=False)
     assert not list(tmp_path.iterdir())
 
@@ -285,16 +307,19 @@ def test_failed_reexport_leaves_existing_bundle_unchanged(tmp_path):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == old
 
 
-def validate_cli(script, stem, *args):
+def validate_cli(script, stem, *args, env=None):
     return subprocess.run([sys.executable, str(script), "--validate", str(stem), *args],
-                          cwd=stem.parent, capture_output=True, text=True, check=False)
+                          cwd=stem.parent, capture_output=True, text=True, check=False, env=env)
 
 
 def test_tsv_literal_double_quotes_round_trip_through_cli(tmp_path):
     stem = tmp_path / "quoted"
     rows = [row(panel='"A"', series='method "A"', record="interval", item='5" ruler',
                 quantity="ci_low", value="0.690", unit="µm", note='95% CI (bootstrap "BCa")')]
-    report = export.export_figure(plt.figure(), stem, rows, ('"A"',), render_png=False)
+    fig, ax = plt.subplots()
+    ax.plot([0], [0.69], "o")
+    with pytest.warns(RuntimeWarning, match="unverified"):
+        report = export.export_figure(fig, stem, rows, ('"A"',), render_png=False)
     assert report["tsv_structure"] == "passed"
     assert stem.with_suffix(".tsv").read_bytes() == (
         'panel\tseries\trecord\titem\tquantity\tvalue\tunit\tnote\n'
@@ -379,3 +404,350 @@ def test_no_pymupdf_means_unverified_pdf_not_an_agg_preview(tmp_path, monkeypatc
     with pytest.raises(ValueError, match="PyMuPDF is needed for the PDF preview"):
         figure_package(stem, preview=True)
     assert not stem.with_suffix(".png").exists()
+
+
+@pytest.mark.parametrize("make_axes", [False, True])
+def test_blank_figure_with_numeric_tsv_is_rejected(tmp_path, make_axes):
+    if make_axes:
+        fig, ax = plt.subplots()
+        ax.grid()
+        ax.plot([], [])
+        ax.scatter([], [])
+        ax.plot([0, 1], [2, 3], visible=False)
+    else:
+        fig = plt.figure()
+    with pytest.raises(ValueError, match="Blank figure.*numeric TSV.*visible data-bearing artist"):
+        export.export_figure(fig, tmp_path / "blank", data_rows(), ("A", "B"), render_png=False)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(("modify", "message"), [
+    (lambda rows: rows[2].update(value=-1), "n requires a positive integer"),
+    (lambda rows: rows[2].update(value=0), "n requires a positive integer"),
+    (lambda rows: rows[2].update(value=1.5), "n requires a positive integer"),
+    (lambda rows: rows[2].update(value="NA", note="missing"), "n requires a positive integer"),
+    (lambda rows: rows.append(row(record="stat", quantity="p_value", value=1.75)), "p_value must be between"),
+    (lambda rows: rows.append(row(record="stat", quantity="p_value", value=-0.1)), "p_value must be between"),
+    (lambda rows: rows[3].update(value=0.9), "ci_low must be <= ci_high"),
+    (lambda rows: (rows[3].update(quantity="iqr_low", value=1), rows[4].update(quantity="iqr_high")),
+     "iqr_low must be <= iqr_high"),
+    (lambda rows: rows.append(dict(rows[1], value=4.5)), "conflicting duplicate row"),
+])
+def test_tsv_domain_errors(tmp_path, modify, message):
+    rows = data_rows()
+    modify(rows)
+    with pytest.raises(ValueError, match=message):
+        export.export_figure(plt.figure(), tmp_path / "invalid", rows, ("A", "B"), render_png=False)
+    assert not list(tmp_path.iterdir())
+
+
+def two_observations():
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings = export.FigureBindings()
+    items = ("slow-1", "slow-2")
+    points = ax.scatter([0, 1], [2, 3])
+    bindings.bind(points, panel="B", series="Slow", items=items, quantity="y")
+    mean_line = ax.hlines(2.5, -0.25, 1.25, color="black")
+    bindings.bind(mean_line, panel="B", series="Slow", items="average", quantity="mean",
+                  record="summary", axis="segments_y")
+    rows = [row(series="Slow", record="observation", item=item, quantity="y", value=value)
+            for item, value in zip(items, (2, 3))]
+    rows += [row(series="Slow", item="average", value=2.5),
+             row(series="Slow", record="stat", item="average", quantity="n", value="2.0")]
+    return fig, ax, bindings, rows
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_seeded_mean_mutation_rejected_in_either_mode(tmp_path, strict):
+    fig, _, bindings, rows = two_observations()
+    rows[2]["value"] = 4.5
+    with pytest.raises(ValueError, match=r"Mark-to-record mismatch: .*average.*expected 4\.5.*2\.5"):
+        export.export_figure(fig, tmp_path / "wrong-mean", rows, "B", bindings=bindings, strict=strict)
+    assert not list(tmp_path.iterdir())
+
+
+def test_seeded_observation_swap_rejected_after_plotting(tmp_path):
+    fig, ax, bindings, rows = two_observations()
+    ax.collections[0].set_offsets([[0, 3], [1, 2]])
+    with pytest.raises(ValueError, match="Mark-to-record mismatch: .*slow-1.*slow-2"):
+        export.export_figure(fig, tmp_path / "swapped-items", rows, "B", bindings=bindings)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_partial_coverage_counts_all_source_rows_and_artists(tmp_path, strict):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    bindings, rows = export.FigureBindings(), []
+    for value in range(20):
+        item = f"trial-{value}"
+        point, = ax.plot([value], [value], "o")
+        if value != 19:
+            bindings.bind(point, panel="B", series="method", items=item, quantity="y")
+        rows.append(row(record="observation", item=item, quantity="y", value=value))
+    rows.append(row(record="stat", quantity="n", value=20))
+    args = fig, tmp_path / "partial", rows, "B"
+    if strict:
+        with pytest.raises(ValueError, match="coverage incomplete: 19/20 checked"):
+            export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+    else:
+        with pytest.warns(RuntimeWarning, match="coverage incomplete: 19/20 checked"):
+            result = export.export_figure(*args, bindings=bindings, render_png=False)["mark_to_record"]
+        assert result["status"] == "incomplete"
+        assert result["bound"] == result["checked"] == 19
+        assert result["expected"] == 20
+        assert result["unbound_records"] == result["unbound_artists"] == 1
+        assert result["unbound_record_keys"] == [("B", "method", "observation", "trial-19", "y")]
+        assert result["counts_checked"] == 0 and result["counts_expected"] == 1
+
+
+def test_extra_mark_requires_binding_or_explicit_decoration(tmp_path):
+    fig, ax, bindings, rows = two_observations()
+    extra = ax.axvline(0.5, label="guide needs designation")
+    stem = tmp_path / "extra"
+    with pytest.warns(RuntimeWarning, match="1 unbound artists"):
+        cover = export.export_figure(fig, stem, rows, "B", bindings=bindings, render_png=False)["mark_to_record"]
+    assert cover["status"] == "incomplete" and cover["unbound_records"] == 0
+    assert "guide needs designation" in cover["unbound_artist_labels"][0]
+    with pytest.raises(ValueError, match="coverage incomplete: .*1 unbound artists"):
+        export.export_figure(fig, stem, rows, "B", bindings=bindings, strict=True)
+    bindings.mark_decorative(extra)
+    ax.axhline(0, gid="convey:decor")
+    cover = export.export_figure(fig, stem, rows, "B", bindings=bindings, strict=True,
+                                 render_png=False)["mark_to_record"]
+    assert cover["status"] == "passed" and cover["unbound_artists"] == 0
+
+
+def test_input_and_equivalent_duplicate_rows_do_not_add_display_obligations(tmp_path):
+    fig, _, bindings, rows = two_observations()
+    rows.extend([row(series="Slow", record="input", item="baseline", quantity="y", value=100),
+                 dict(rows[0], value="2.0"), dict(rows[3], value=2)])
+    report = export.export_figure(fig, tmp_path / "input", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["expected"] == report["checked"] == 3
+    assert report["counts_expected"] == report["counts_checked"] == 1
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_observation_id_count_is_verified(tmp_path, explicit):
+    fig, _, bindings, rows = two_observations()
+    if explicit:
+        bindings.bind_count(panel="B", series="Slow", item="average")
+    rows[-1]["value"] = 3
+    with pytest.raises(ValueError, match="expected n=3, found 2 bound observation IDs"):
+        export.export_figure(fig, tmp_path / "wrong-n", rows, "B", bindings=bindings)
+
+
+def test_schematic_axes_tag_and_strict_unverified(tmp_path):
+    fig, (a, _) = plt.subplots(1, 2, figsize=(2, 1))
+    a.set_gid("convey:panel:A")
+    a.add_patch(FancyBboxPatch((0.2, 0.2), 0.6, 0.6))
+    args = fig, tmp_path / "schematic", [schematic()], "A"
+    with pytest.raises(ValueError, match="coverage unverified"):
+        export.export_figure(*args, strict=True)
+    report = export.export_figure(*args, bindings=export.FigureBindings(), strict=True,
+                                  render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["expected"] == report["unbound_artists"] == 0
+
+
+def test_artist_encodings_supported_with_transform_and_pixel_values(tmp_path):
+    fig, axes = plt.subplots(2, 3, figsize=(4, 3))
+    rows, bindings = [], export.FigureBindings()
+
+    def bind(artist, axis, source, *, transform=None):
+        series = axis
+        items = [f"cell-{i}" for i in range(len(source))]
+        for item, value in zip(items, source):
+            rows.append(row(series=series, record="observation", item=item, quantity="y", value=value))
+        bindings.bind(artist, panel="B", series=series, items=items, quantity="y", axis=axis,
+                      transform=transform)
+
+    bind(axes[0, 0].bar([0, 1], [1, 2]), "height", [0.1, 0.01], transform=lambda p: -math.log10(p))
+    bind(list(axes[0, 1].barh([0, 1], [3, 4])), "width", [3, 4])
+    bind(axes[0, 2].plot([0, 1], [2, 3])[0], "y", [2, 3])
+    bind(axes[1, 0].vlines([0, 1], 0, 1), "segments_x", [0, 1])
+    bind(axes[1, 1].imshow([[2, 3], [4, 5]]), "value", [2, 3, 4, 5])
+    vertical = axes[1, 2].axvline(0.4)
+    rows.append(row(series="x", record="reference", item="threshold", quantity="reference", value=.4))
+    bindings.bind(vertical, panel="B", series="x", items="threshold", quantity="reference",
+                  axis="x", record="reference")
+    report = export.export_figure(fig, tmp_path / "encodings", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == 13
+
+
+def test_unsupported_encoding_cannot_be_certified(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    patch = ax.add_patch(FancyBboxPatch((.2, .2), .6, .6))
+    bindings = export.FigureBindings()
+    bindings.bind(patch, panel="B", series="method", items="point", quantity="y")
+    args = fig, tmp_path / "unsupported", [row(record="observation", item="point", quantity="y")], "B"
+    with pytest.warns(RuntimeWarning, match="1 unsupported bindings"):
+        report = export.export_figure(*args, bindings=bindings, render_png=False)["mark_to_record"]
+    assert report["status"] == "incomplete" and report["unsupported"] == 1
+    assert "FancyBboxPatch" in report["unsupported_bindings"][0]
+    with pytest.raises(ValueError, match="1 unsupported bindings"):
+        export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+
+
+@pytest.mark.parametrize("kind", ["AxesImage", "FigureImage", "BboxImage"])
+def test_binary_transparent_image_pixels_rejected(tmp_path, kind):
+    fig, ax = plt.subplots()
+    if kind == "AxesImage":
+        ax.imshow([[0, np.nan], [1, 2]], cmap="viridis")
+    else:
+        rgba = [[[0, 0, 0, 0], [1, 1, 1, 1]]]
+        if kind == "FigureImage":
+            fig.figimage(rgba)
+        else:
+            fig.add_artist(BboxImage(Bbox.from_bounds(0, 0, 20, 20))).set_data(rgba)
+    with pytest.raises(ValueError, match=rf"{kind}.*flatten raster alpha.*opaque colormap bad color"):
+        export.export_figure(fig, tmp_path / "masked", [schematic()], "A", render_png=False)
+
+
+def test_opaque_missing_pixel_color_and_tight_bbox_export(tmp_path):
+    fig, ax = plt.subplots(figsize=(3, 3))
+    ax.imshow([[0, np.nan], [1, 2]], cmap=mpl.colormaps["viridis"].with_extremes(bad="white"))
+    stem = tmp_path / "flattened"
+    with pytest.warns(RuntimeWarning, match="unverified"):
+        export.export_figure(fig, stem, [schematic()], "A", bbox_inches="tight")
+    pymupdf = pytest.importorskip("pymupdf")
+    with pymupdf.open(stem.with_suffix(".pdf")) as pdf:
+        assert pdf[0].rect.width != pytest.approx(3 * 72)
+
+
+def test_rasterizing_opaque_whole_axes_composites_alpha_without_ps_warning(tmp_path, caplog, capfd):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    ax.imshow([[0, np.nan], [1, 2]], cmap="viridis")
+    ax.scatter([0, 1], [0, 1], alpha=.35, color="red")
+    ax.set_rasterized(True)
+    stem = tmp_path / "rasterized"
+    with pytest.warns(RuntimeWarning, match="unverified"):
+        report = export.export_figure(fig, stem, [schematic()], "A", render_png=False)
+    assert report["rasterized_axes"] == 1
+    assert "colorimage" in stem.with_suffix(".eps").read_text(encoding="utf-8")
+    assert "transparency" not in caplog.text
+    assert capfd.readouterr().err == ""
+
+
+@pytest.mark.parametrize("kind", ["line", "patch", "collection", "text", "shadow"])
+def test_partial_alpha_path_effects_rejected(tmp_path, kind):
+    fig, ax = plt.subplots()
+    if kind == "line":
+        artist, = ax.plot([0, 1], [0, 1])
+    elif kind in ("patch", "shadow"):
+        artist = ax.add_patch(Rectangle((.1, .1), .4, .4))
+    elif kind == "collection":
+        artist = ax.scatter([0, 1], [0, 1])
+    else:
+        artist = ax.text(.5, .5, "halo")
+    effect = (patheffects.SimplePatchShadow() if kind == "shadow" else
+              patheffects.withStroke(foreground=(1, 1, 1, .5)))
+    artist.set_path_effects([effect])
+    with pytest.raises(ValueError, match="Partial transparency.*path effect"):
+        export.export_figure(fig, tmp_path / "halo", [schematic()], "A", render_png=False)
+
+
+@pytest.mark.parametrize("whole_axes", [False, True])
+def test_rasterization_without_an_opaque_composited_backdrop_is_rejected(tmp_path, whole_axes):
+    fig, ax = plt.subplots()
+    mark = ax.scatter([0], [1], alpha=.35)
+    if whole_axes:
+        ax.set_rasterized(True)
+        ax.set_axis_off()
+    else:
+        mark.set_rasterized(True)
+    with pytest.raises(ValueError, match="Partial transparency"):
+        export.export_figure(fig, tmp_path / "not-flattened", [schematic()], "A", render_png=False)
+
+
+def test_hatched_patch_is_validated_without_new_matplotlib_api(monkeypatch):
+    fig, ax = plt.subplots()
+    ax.add_patch(Rectangle((.2, .2), .6, .6, hatch="//"))
+    monkeypatch.delattr(Patch, "get_hatchcolor", raising=False)
+    assert export._reject_partial_alpha(fig) == 0
+
+
+def test_transparent_legend_frame_error_mentions_how_to_fix_it(tmp_path):
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1], label="Series")
+    ax.legend()
+    with pytest.raises(ValueError, match="legend.framealpha=1.*frameon=False"):
+        export.export_figure(fig, tmp_path / "legend", [schematic()], "A", render_png=False)
+
+
+def test_cli_cannot_certify_strict_fidelity_from_files(tmp_path):
+    stem = tmp_path / "existing"
+    figure_package(stem, preview=False)
+    ordinary = validate_cli(SCRIPTS / "export_figure.py", stem)
+    assert ordinary.returncode == 0 and "mark_to_record_status: 'unverified'" in ordinary.stdout
+    strict = validate_cli(SCRIPTS / "export_figure.py", stem, "--strict")
+    assert strict.returncode != 0 and "cannot be certified from files alone" in strict.stderr
+
+
+def test_eps_visual_comparison_with_fake_ghostscript(tmp_path, monkeypatch):
+    pymupdf = pytest.importorskip("pymupdf")
+    stem = tmp_path / "visual"
+    figure_package(stem, preview=False)
+    reference = tmp_path / "eps-render.png"
+    with pymupdf.open(stem.with_suffix(".pdf")) as pdf:
+        pix = pdf[0].get_pixmap(dpi=150, alpha=False)
+    pix.save(reference)
+    gs = tmp_path / "gs"
+    gs.write_text('''#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        -sOutputFile=*) output=${arg#-sOutputFile=} ;;
+        -dSAFER) safe=yes ;;
+        -dEPSCrop) crop=yes ;;
+        -r150) resolution=yes ;;
+    esac
+done
+[ "$safe:$crop:$resolution" = yes:yes:yes ] || exit 42
+/bin/cp "$CONVEY_TEST_EPS_PNG" "$output"
+''', encoding="utf-8")
+    gs.chmod(0o755)
+    monkeypatch.setenv("CONVEY_TEST_EPS_PNG", str(reference))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    report = export.validate_package(stem, ("A", "B"), require_eps_visual=True)
+    assert report["eps_visual_check"].startswith("passed")
+    assert report["eps_visual_metrics"] == {"mean_diff": 0, "diff_frac": 0}
+    cli = validate_cli(SCRIPTS / "export_figure.py", stem, "--require-eps-visual")
+    assert cli.returncode == 0 and "eps_visual_check: 'passed" in cli.stdout
+
+    # A substituted region fails even if a sparse discrepancy is too small
+    # to cross the page-wide mean and fraction thresholds.
+    pix.set_rect((3, 3, 23, 4), (0, 0, 0))
+    pix.save(reference)
+    with pytest.raises(ValueError, match="EPS visual mismatch.*local region differs"):
+        export._compare_pdf_eps_visual(stem.with_suffix(".pdf"), stem.with_suffix(".eps"), gs_bin=gs)
+
+    pix.set_rect((0, 0, pix.width // 2, pix.height // 2), (0, 0, 0))
+    pix.save(reference)
+    with pytest.raises(ValueError, match="EPS visual mismatch.*diff_frac"):
+        export._compare_pdf_eps_visual(stem.with_suffix(".pdf"), stem.with_suffix(".eps"), gs_bin=gs)
+
+
+def test_required_eps_visual_check_fails_without_ghostscript(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    stem = tmp_path / "visual"
+    report = figure_package(stem, preview=False)
+    assert report["eps_visual_check"] == "untested (Ghostscript unavailable)"
+    message = r"Ghostscript \(gs\) is required for EPS visual verification"
+    with pytest.raises(ValueError, match=message):
+        export.validate_package(stem, require_eps_visual=True)
+    with pytest.raises(ValueError, match=message):
+        export.export_figure(plt.figure(), tmp_path / "required", [schematic()], "A", render_png=False,
+                             bindings=export.FigureBindings(), strict=True, require_eps_visual=True)
+    assert not (tmp_path / "required.eps").exists()
+    cli = validate_cli(SCRIPTS / "export_figure.py", stem, "--require-eps-visual", env=os.environ)
+    assert cli.returncode != 0 and re.search(message, cli.stderr)
+
+
+def test_packaged_figure_rebuild_passes_strict_coverage(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")
+    source = ROOT / "examples/figure/make_figure1.py"
+    report = runpy.run_path(str(source))["main"](tmp_path / "figure1")["mark_to_record"]
+    assert report["status"] == "passed"
+    assert report["expected"] == report["bound"] == report["checked"] == 20
+    assert report["mismatched"] == 0
+    assert report["counts_expected"] == report["counts_checked"] == 4

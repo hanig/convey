@@ -13,6 +13,8 @@ ARC_PALETTE = {
     "muted_baselines": ("#969696", "#BDBFC1", "#D8D9DA"),
     "primary_ink": "#231F20",
     "connector_grey": "#929497",
+    "slate_baseline": "#475569",
+    "cloud_grey": "#CBD5E1",
 }
 ARC_PASTELS = {
     "sky": "#E8F2F8",
@@ -34,13 +36,13 @@ def tint(hex_color, factor):
 
 
 def _sans_serif():
-    for family in ("Arial", "Helvetica"):
+    for family in ("Arial", "Helvetica", "Liberation Sans", "Arimo"):
         try:
             font_manager.findfont(family, fallback_to_default=False)
         except ValueError:
             continue
         return family
-    warnings.warn("Neither Arial nor Helvetica is available; using DejaVu Sans.",
+    warnings.warn("Arial, Helvetica, Liberation Sans and Arimo are unavailable; using DejaVu Sans.",
                   RuntimeWarning, stacklevel=3)
     return "DejaVu Sans"
 
