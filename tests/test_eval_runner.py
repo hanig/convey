@@ -349,29 +349,43 @@ def test_html_only_resource_network_urls_motion_and_runtime(tmp_path, runner):
     checks = scores["deliverable_integrity"]
     assert checks["html_comments"]["evidence"]["lines"] == [1]
     assert checks["local_home_paths"]["evidence"]["lines"] == [1, 2]
-    assert checks["reduced_motion"]["status"] == "fail"
+    assert checks["reduced_motion"]["status"] == "unverified"
     assets = checks["offline_self_containment"]
     assert assets["status"] == "fail" and assets["evidence"]["external_css_urls"] == 1
     assert {hit["element"] for hit in assets["evidence"]["external_asset_elements"]} == {"script[src]", "link[href]"}
     assert scores["runtime_js_behavior"].startswith("unverified")
 
 
-@pytest.mark.parametrize(("source", "status"), [
-    ("<style>p { transition: none; }</style>", "not applicable"),
-    ('<p style="animation: NONE !important">Still</p>', "not applicable"),
-    ("<style>p { transition: opacity 1s; }</style>"
-     "<script>matchMedia('(prefers-reduced-motion: reduce)')</script>", "unverified"),
-    ("<style>p { transition: none; animation: move 2s; }</style>"
-     "<p>prefers-reduced-motion</p>", "fail"),
-    ("<style>p { transition: opacity 1s; }"
-     "@media (prefers-reduced-motion: reduce) {p {transition: none;}}</style>", "pass"),
+@pytest.mark.parametrize(("source", "status", "indicators"), [
+    pytest.param("<style>p { transition: none; }</style>", "not applicable", set(), id="transition-none"),
+    pytest.param('<p style="animation: NONE !important">Still</p>', "not applicable", set(), id="animation-none"),
+    pytest.param("<style>p { transition: 0s; }</style>", "not applicable", set(), id="pure-zero-duration"),
+    pytest.param("<style>p { transition: opacity 0s; }</style>", "unverified", {"static_motion_declaration"},
+                 id="zero-duration-shorthand"),
+    pytest.param("<style>p { transition: opacity 1s; }</style>"
+                 "<script>matchMedia('(prefers-reduced-motion: reduce)')</script>", "unverified",
+                 {"static_motion_declaration", "script_present"}, id="match-media"),
+    pytest.param("<script>matchMedia('(prefers-reduced-' + 'motion: reduce)')</script>", "unverified",
+                 {"script_present"}, id="dynamic-js-only"),
+    pytest.param('<link rel="alternate StyleSheet" href="theme.css">', "unverified",
+                 {"local_stylesheet_present"}, id="local-stylesheet"),
+    pytest.param('<link rel="icon" href="icon.svg">', "not applicable", set(), id="non-stylesheet-link"),
+    pytest.param("<style>p { transition: none; animation: move 2s; }</style>"
+                 "<p>prefers-reduced-motion</p>", "unverified", {"static_motion_declaration"}, id="no-motion-query"),
+    pytest.param("<style>p { transition: opacity 1s; }"
+                 "@media (prefers-reduced-motion) {p {transition: none;}}</style>", "unverified",
+                 {"static_motion_declaration", "static_reduced_motion_query"}, id="boolean-query"),
+    pytest.param("<style>p { transition: opacity 1s; }"
+                 "@media (prefers-reduced-motion: reduce) {p {color: red;}}</style>", "unverified",
+                 {"static_motion_declaration", "static_reduced_motion_query"}, id="unrelated-override"),
 ])
-def test_html_reduced_motion_distinguishes_no_ops_and_runtime_checks(tmp_path, runner, source, status):
+def test_html_reduced_motion_reports_indicators_not_runtime_verdicts(tmp_path, runner, source, status, indicators):
     report = runner._grader("html").grade_html(put(tmp_path / "page.html", source))
     reduced = report[runner.graders.INTEGRITY]["reduced_motion"]
     assert reduced["status"] == status
+    assert {k for k, v in reduced["evidence"].items() if v is True} == indicators
     if status == "unverified":
-        assert "cannot execute JavaScript" in reduced["evidence"]
+        assert "browser" in reduced["evidence"]["note"]
 
 
 def test_noncanonical_numeric_tsv_is_penalized_only_in_convey_compliance(tmp_path, runner):

@@ -11,8 +11,8 @@ from . import INTEGRITY, check, result
 _REMOTE = re.compile(r"^(?:https?:)?//", re.I)
 _CSS_REMOTE = re.compile(r"(?:\burl\(\s*['\"]?|@import\s+['\"])((?:https?:)?//[^\s)'\";]+)", re.I)
 _MOTION = re.compile(r"(?:^|[;{])\s*(?:-webkit-)?(?:animation|transition)(?:-[a-z-]+)?\s*:\s*([^;}]+)", re.I)
-_NO_MOTION = re.compile(r"none(?:\s*!\s*important)?", re.I)
-_REDUCED = re.compile(r"@media\b[^{}]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)", re.I)
+_NO_MOTION = re.compile(r"(?:none|0m?s)(?:\s*!\s*important)?", re.I)
+_REDUCED = re.compile(r"@media\b[^{}]*\(\s*prefers-reduced-motion(?:\s*:\s*reduce)?\s*\)", re.I)
 _HOME = re.compile(
     r"(?:(?<![\w./-])|(?<=file://))/(?:Users|home)/[^/\s'\"<>]+"
     r"|(?<![\w./-])[a-z]:[\\/]+Users[\\/]+[^\\/\s'\"<>]+", re.I,
@@ -36,8 +36,7 @@ class _Document(HTMLParser):
         self.remote = []
         self.css = []
         self.in_style = False
-        self.in_script = False
-        self.js_motion_preference = False
+        self.local_stylesheet = False
 
     def handle_comment(self, data):
         self.comments.append(self.getpos()[0])
@@ -55,24 +54,22 @@ class _Document(HTMLParser):
             candidates = re.split(r",\s*", value) if attr == "srcset" else [value]
             if any(_REMOTE.match(url) for url in candidates):
                 self.remote.append({"element": f"{tag}[{attr}]", "line": self.getpos()[0]})
+        if tag == "link" and "stylesheet" in (attrs.get("rel") or "").lower().split():
+            href = (attrs.get("href") or "").strip()
+            if href and not _REMOTE.match(href):
+                self.local_stylesheet = True
         if attrs.get("style"):
             self.css.append(attrs["style"])
         if tag == "style":
             self.in_style = True
-        elif tag == "script":
-            self.in_script = True
 
     def handle_endtag(self, tag):
         if tag == "style":
             self.in_style = False
-        elif tag == "script":
-            self.in_script = False
 
     def handle_data(self, data):
         if self.in_style:
             self.css.append(data)
-        elif self.in_script and "prefers-reduced-motion" in data.lower():
-            self.js_motion_preference = True
 
 
 def grade_html(path):
@@ -104,14 +101,17 @@ def grade_html(path):
     # Report locations only; no excerpt that could re-expose a local path.
     lines = [number for number, line in enumerate(source.splitlines(), 1) if _HOME.search(unescape(line))]
     integrity["local_home_paths"] = check("fail" if lines else "pass", {"lines": lines})
-    active_motion = any(value.strip() and not _NO_MOTION.fullmatch(value.strip()) for value in _MOTION.findall(css))
-    if not active_motion:
-        motion = check("not applicable", "No active CSS animation or transition declarations.")
-    elif _REDUCED.search(css):
-        motion = check("pass", "CSS declares a prefers-reduced-motion: reduce query.")
-    elif doc.js_motion_preference:
-        motion = check("unverified", f"Script references prefers-reduced-motion: {_RUNTIME}")
-    else:
-        motion = check("fail", "Active CSS motion without a reduced-motion media query or script reference.")
-    integrity["reduced_motion"] = motion
+    declarations = (value.strip() for value in _MOTION.findall(css))
+    motion_indicators = {
+        "static_motion_declaration": any(value and not _NO_MOTION.fullmatch(value) for value in declarations),
+        "local_stylesheet_present": doc.local_stylesheet,
+        "script_present": bool(doc.tags["script"]),
+    }
+    needs_browser = any(motion_indicators.values())
+    integrity["reduced_motion"] = check("unverified" if needs_browser else "not applicable", {
+        **motion_indicators,
+        "static_reduced_motion_query": bool(_REDUCED.search(css)),
+        "note": "Verify effective reduced-motion behavior in a browser; static parsing cannot evaluate the CSS cascade or scripts."
+                if needs_browser else "No static motion declarations (excluding pure none/zero durations), local stylesheet or script.",
+    })
     return report
