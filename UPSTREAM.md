@@ -1,6 +1,6 @@
 # Upstream design sources
 
-This ledger records what Convey v1 adapted from pinned upstream revisions and what it left out. The skill implementations are local; no upstream executables, source trees, or example assets are vendored. The listed guidance includes adaptations, not a wholesale import. See [third-party notices](THIRD_PARTY.md) for license and notice files.
+This ledger records what Convey adapted from pinned upstream revisions and what it left out. The skill implementations are local; no upstream executables, source trees, or example assets are vendored. The listed guidance includes adaptations, not a wholesale import. See [third-party notices](THIRD_PARTY.md) for license and notice files.
 
 ## K-Dense-AI/scientific-agent-skills
 
@@ -25,6 +25,13 @@ Revision [`2fc5e1459efbbf06d92c7306517c286bf12490cf`](https://github.com/pbakaus
 
 - **Shipped:** [Convey Interactive](skills/convey-interactive/SKILL.md) adapts upstream's Read, Operate, Persuade and Experience modes, combining the last two for scientific surfaces. It retains “Refinement preserves; redesign replaces.” The local [craft floor](skills/convey-interactive/references/craft-floor.md) adapts selected checks for contrast, focus, states and rendered inspection; it adds scientific provenance and exact-value checks.
 - **Not adopted:** Command suite, launcher or binary, automatic UI hooks, `PRODUCT.md`/`DESIGN.md` manifests, browser extension, or native mobile guidance. The preserved upstream NOTICE describes components Convey does not ship.
+
+## alstonlo/camera-ready
+
+Revision [`e621df78e360098cf7175b155de732a757b997fb`](https://github.com/alstonlo/camera-ready/tree/e621df78e360098cf7175b155de732a757b997fb), MIT (Copyright © 2026 Alston Lo).
+
+- **Shipped:** [Convey Manuscript](skills/convey-manuscript/SKILL.md) and its [fidelity and rebuttals reference](skills/convey-manuscript/references/fidelity-and-rebuttals.md) adapt the verb ladder, claim parity across sections and anti-underclaiming; claim before number and the skim test; spine-based length cuts; revision narration restricted to rebuttals and change logs; and before/after invariant checks with an opt-in fresh-reader check.
+- **Not adopted:** The 94 KB compiled `guide.md`; deslopping and prose-style rules that would override personal voice skills; CS/math theorem and proof conventions; `.camera-ready/*.notes.md` state files; default permission to reorder paragraphs.
 
 ## Arc Institute preprint survey
 
