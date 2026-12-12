@@ -675,6 +675,35 @@ def test_marker_center_outside_view_passes_when_marker_overlaps_axes(tmp_path, k
     assert report["status"] == "passed" and report["checked"] == 1
 
 
+@pytest.mark.parametrize("kind", ["scatter", "line marker"])
+@pytest.mark.parametrize("edgecolor", ["black", "none"])
+def test_marker_edge_only_overlap_keeps_the_mark_visible(tmp_path, kind, edgecolor):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    fig.canvas.draw()
+    # The marker center is five points beyond the right axes edge. Its fill
+    # is much smaller, so only an opaque 20-pt marker stroke reaches the view.
+    x, _ = ax.transData.inverted().transform((ax.bbox.xmax + 5 * fig.dpi / 72, ax.bbox.ymin))
+    if kind == "scatter":
+        artist = ax.scatter([x], [0.5], s=1, linewidths=20, edgecolors=edgecolor)
+    else:
+        artist, = ax.plot([x], [0.5], "o", markersize=1, markeredgewidth=20, markeredgecolor=edgecolor)
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items="edge-point", quantity="y")
+    rows = [row(record="observation", item="edge-point", quantity="y", value=0.5)]
+    # The PDF and PS backends can rasterize this extreme stroke differently.
+    # Check staged-record fidelity independently of the EPS visual comparison.
+    tsv = tmp_path / "edge-overlap.tsv"
+    export._write_tsv(tsv, rows)
+    report = export._mark_coverage(export._validate_tsv(tsv, {"B"}), fig=fig, bindings=bindings)
+    if edgecolor == "none":
+        with pytest.raises(ValueError, match="edge-point.*clipped outside the axes view"):
+            export._enforce_mark_coverage(report, strict=True)
+    else:
+        export._enforce_mark_coverage(report, strict=True)
+        assert report["status"] == "passed" and report["checked"] == 1
+
+
 def test_scatter_clipping_uses_each_points_own_size(tmp_path):
     fig, ax = plt.subplots(figsize=(4, 3))
     ax.set(xlim=(0, 1), ylim=(0, 1))

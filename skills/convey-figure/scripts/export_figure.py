@@ -454,6 +454,7 @@ def _binding_geometry(binding, artists):
     """Return item coordinates and view clipping flags, or None if unsupported."""
     import numpy as np
     from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.colors import to_rgba
     from matplotlib.image import AxesImage, BboxImage, FigureImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
@@ -475,6 +476,8 @@ def _binding_geometry(binding, artists):
         coords = points[:, int(axis == "y")]
         has_marker = artist.get_marker() not in (None, "None", "", " ")
         radius_pt = artist.get_markersize() * 0.5 if has_marker else 0
+        if has_marker and to_rgba(artist.get_markeredgecolor(), artist.get_alpha())[3] > 0:
+            radius_pt += 0.5 * artist.get_markeredgewidth()
         clipped = _clipped_points(artist, points, artist.get_transform(), radius_pt=radius_pt)
         if binding.scalar:
             outside = clipped.all()
@@ -484,9 +487,11 @@ def _binding_geometry(binding, artists):
         return coords, clipped
     if isinstance(artist, PathCollection) and axis in ("x", "y"):
         points = artist.get_offsets()
-        # Matplotlib cycles marker sizes across offsets when fewer sizes are supplied.
+        # Matplotlib cycles marker sizes and strokes when fewer are supplied than offsets.
         sizes = np.resize(artist.get_sizes(), len(points))
-        radius_pt = np.sqrt(np.maximum(sizes, 0) / math.pi)
+        edge_alpha = np.resize(artist.get_edgecolors()[:, 3], len(points))
+        linewidths = np.resize(artist.get_linewidths(), len(points))
+        radius_pt = np.sqrt(np.maximum(sizes, 0) / math.pi) + np.where(edge_alpha > 0, 0.5 * linewidths, 0)
         clipped = _clipped_points(artist, points, artist.get_offset_transform(), radius_pt=radius_pt)
         return points[:, int(axis == "y")], clipped
     if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
