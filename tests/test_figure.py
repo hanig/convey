@@ -675,6 +675,39 @@ def test_marker_center_outside_view_passes_when_marker_overlaps_axes(tmp_path, k
     assert report["status"] == "passed" and report["checked"] == 1
 
 
+def test_ndarray_marker_on_a_marker_only_line_exports(tmp_path):
+    fig, ax = plt.subplots(figsize=(2, 2))
+    line, = ax.plot([0, 1], [0, 1], linestyle="none", marker=np.array([[0, 0], [1, 0], [.5, 1]]))
+    bindings = export.FigureBindings()
+    bindings.bind(line, panel="B", series="method", items=("first", "second"), quantity="y")
+    rows = [row(record="observation", item=item, quantity="y", value=value)
+            for item, value in [("first", 0), ("second", 1)]]
+    report = export.export_figure(fig, tmp_path / "custom-marker", rows, "B", bindings=bindings,
+                                  strict=True, render_png=False)["mark_to_record"]
+    assert report["status"] == "passed" and report["checked"] == 2
+
+
+@pytest.mark.parametrize("dpi", [72, 144])
+@pytest.mark.parametrize("outside_pt", [13, 15])
+def test_diamond_scatter_clipping_uses_its_drawn_path_extent(tmp_path, dpi, outside_pt):
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=dpi)
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    fig.canvas.draw()
+    x, _ = ax.transData.inverted().transform((ax.bbox.xmax + outside_pt * dpi / 72, ax.bbox.ymin))
+    artist = ax.scatter([x], [0.5], s=400, marker="D", linewidths=0)
+    bindings = export.FigureBindings()
+    bindings.bind(artist, panel="B", series="method", items="diamond", quantity="y")
+    rows = [row(record="observation", item="diamond", quantity="y", value=0.5)]
+    args = fig, tmp_path / "diamond", rows, "B"
+    # The actual half-width is sqrt(200) pt (~14.14): 13 pt overlaps, 15 pt does not.
+    if outside_pt == 15:
+        with pytest.raises(ValueError, match="diamond.*clipped outside the axes view"):
+            export.export_figure(*args, bindings=bindings, strict=True, render_png=False)
+    else:
+        report = export.export_figure(*args, bindings=bindings, strict=True, render_png=False)["mark_to_record"]
+        assert report["status"] == "passed" and report["checked"] == 1
+
+
 @pytest.mark.parametrize("kind", ["scatter", "line marker"])
 @pytest.mark.parametrize("edgecolor", ["black", "none"])
 def test_marker_edge_only_overlap_keeps_the_mark_visible(tmp_path, kind, edgecolor):

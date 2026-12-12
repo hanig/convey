@@ -297,6 +297,10 @@ def _binding_artists(artist):
     return tuple(artist) if isinstance(artist, (list, tuple)) else (artist,)
 
 
+def _has_marker(marker):
+    return marker is not None and not (isinstance(marker, str) and marker in ("None", "", " "))
+
+
 def _display_inventory(fig, schematic_panels, bindings):
     import numpy as np
     from matplotlib.axes import Axes
@@ -330,7 +334,7 @@ def _display_inventory(fig, schematic_panels, bindings):
         if alpha is not None and not np.any(np.asarray(alpha) > 0):
             return False
         if isinstance(artist, Line2D):
-            paints = artist.get_linestyle() != "None" or artist.get_marker() not in (None, "None", "", " ")
+            paints = artist.get_linestyle() != "None" or _has_marker(artist.get_marker())
             return paints and has_points(artist, artist.get_xydata())
         if isinstance(artist, PathCollection):
             offsets = np.ma.asarray(artist.get_offsets(), dtype=float).filled(np.nan)
@@ -386,16 +390,38 @@ def _view_box(artist):
     return ax.bbox.padded(1e-7)
 
 
-def _clipped_points(artist, points, transform, *, radius_pt=0):
+def _clipped_points(artist, points, transform, *, footprint=(0, 0, 0, 0)):
     import numpy as np
 
     box = _view_box(artist)
     if box is None:
         return np.zeros(len(points), dtype=bool)
     x, y = transform.transform(np.ma.asarray(points, dtype=float).filled(np.nan)).T
-    radius = radius_pt * (artist.get_figure(root=True).dpi / 72)
-    return ~((box.xmin - radius <= x) & (x <= box.xmax + radius) &
-             (box.ymin - radius <= y) & (y <= box.ymax + radius))
+    left, bottom, right, top = footprint
+    return ~((box.xmin <= x + right) & (x + left <= box.xmax) &
+             (box.ymin <= y + top) & (y + bottom <= box.ymax))
+
+
+def _scatter_footprint(artist, count):
+    import numpy as np
+    from matplotlib.transforms import Affine2D
+
+    paths, matrices = artist.get_paths(), artist.get_transforms()
+    if not count or not paths:
+        return (0, 0, 0, 0)
+    if not len(matrices):
+        matrices = np.eye(3)[None, ...]
+    # Collection.draw has already set the size matrices in display pixels.
+    # Matplotlib cycles paths and size transforms into glyphs, then cycles glyphs over offsets.
+    transform = artist.get_transform()
+    bounds = np.array([
+        paths[i % len(paths)].get_extents(Affine2D(matrices[i % len(matrices)]) + transform).extents
+        for i in range(min(count, max(len(paths), len(matrices))))
+    ])
+    edge_alpha = np.resize(artist.get_edgecolors()[:, 3], count)
+    linewidths = np.resize(artist.get_linewidths(), count)
+    half_stroke = np.where(edge_alpha > 0, 0.5 * linewidths, 0) * (artist.get_figure(root=True).dpi / 72)
+    return (np.resize(bounds, (count, 4)) + half_stroke[:, None] * [-1, -1, 1, 1]).T
 
 
 def _clipped_paths(artist, paths, *, filled=False):
@@ -474,11 +500,13 @@ def _binding_geometry(binding, artists):
     if isinstance(artist, Line2D) and axis in ("x", "y"):
         points = artist.get_xydata()
         coords = points[:, int(axis == "y")]
-        has_marker = artist.get_marker() not in (None, "None", "", " ")
+        has_marker = _has_marker(artist.get_marker())
         radius_pt = artist.get_markersize() * 0.5 if has_marker else 0
         if has_marker and to_rgba(artist.get_markeredgecolor(), artist.get_alpha())[3] > 0:
             radius_pt += 0.5 * artist.get_markeredgewidth()
-        clipped = _clipped_points(artist, points, artist.get_transform(), radius_pt=radius_pt)
+        radius_px = radius_pt * (artist.get_figure(root=True).dpi / 72)
+        footprint = (-radius_px, -radius_px, radius_px, radius_px)
+        clipped = _clipped_points(artist, points, artist.get_transform(), footprint=footprint)
         if binding.scalar:
             outside = clipped.all()
             if outside and artist.get_linestyle() != "None":
@@ -487,12 +515,8 @@ def _binding_geometry(binding, artists):
         return coords, clipped
     if isinstance(artist, PathCollection) and axis in ("x", "y"):
         points = artist.get_offsets()
-        # Matplotlib cycles marker sizes and strokes when fewer are supplied than offsets.
-        sizes = np.resize(artist.get_sizes(), len(points))
-        edge_alpha = np.resize(artist.get_edgecolors()[:, 3], len(points))
-        linewidths = np.resize(artist.get_linewidths(), len(points))
-        radius_pt = np.sqrt(np.maximum(sizes, 0) / math.pi) + np.where(edge_alpha > 0, 0.5 * linewidths, 0)
-        clipped = _clipped_points(artist, points, artist.get_offset_transform(), radius_pt=radius_pt)
+        clipped = _clipped_points(artist, points, artist.get_offset_transform(),
+                                  footprint=_scatter_footprint(artist, len(points)))
         return points[:, int(axis == "y")], clipped
     if isinstance(artist, LineCollection) and axis in ("x", "y", "segments_x", "segments_y"):
         segments = [np.asarray(segment).reshape(-1, 2) for segment in artist.get_segments()]
