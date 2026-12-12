@@ -7,6 +7,7 @@
 | `K-Dense-AI/scientific-agent-skills` @ `c21d13b3cc2894680229ba9959a53281acb9200e` | Guidance from `scientific-visualization`, `scientific-schematics`, `scientific-writing`; MIT, Copyright (c) 2025 K-Dense Inc. | Upstream `LICENSE.md` → [MIT license](LICENSES/k-dense-MIT.md) |
 | `anthropics/skills` @ `e4bb5d960d87126ff3b3a8af1a104b7db67560ba` | Guidance from `skills/frontend-design` only; Apache-2.0. | Upstream `skills/frontend-design/LICENSE.txt` → [component license](LICENSES/anthropic-frontend-design-Apache-2.0.txt) |
 | `pbakaus/impeccable` @ `2fc5e1459efbbf06d92c7306517c286bf12490cf` | Selected guidance from `skill/SKILL.src.md` and `skill/reference/craft-floor.md`; Apache-2.0, Copyright 2025 Paul Bakaus. | Upstream `LICENSE` → [Apache license](LICENSES/impeccable-Apache-2.0.txt); `NOTICE.md` → [upstream NOTICE](LICENSES/impeccable-NOTICE.md) |
+| `alstonlo/camera-ready` @ `e621df78e360098cf7175b155de732a757b997fb` | Selected manuscript-editing guidance; MIT, Copyright (c) 2026 Alston Lo. | Upstream `LICENSE` → [MIT license](LICENSES/camera-ready-MIT.md) |
 | Arc Institute preprint survey | Local empirical design reference; no preprint materials redistributed. | [Survey scope](UPSTREAM.md#arc-institute-preprint-survey); no third-party license asserted. |
 
 Impeccable's upstream NOTICE describes mobile references, extension fonts, and consent rules that Convey does not import. It is preserved for provenance, not as a list of components shipped by Convey.
