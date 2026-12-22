@@ -22,9 +22,25 @@ Copy the heading and exactly these five lines verbatim into every `SKILL.md`:
 - Inspect rendered output in proportion to the change.
 - Never fabricate data, citations, or results.
 
+## Nature publication figure palette
+
+Keep the canonical colors below synchronized with `NATURE_PALETTE`. Use this palette for new `convey-figure` work unless the request or inherited style takes precedence. Do not use hue as the only encoding of a distinction.
+
+| Role | Hex |
+|---|---|
+| One focal accent (`ACCENT`) | `#3B6FA0` |
+| Neutral comparison (`GREY`, `GREY_LIGHT`) | `#B8B8B8`–`#D0D0D0` |
+| Stepped neutral ramp, darkest most relevant (`GREY_DARK` to `GREY_LIGHT`) | `#767676` → `#D0D0D0` |
+| Metadata (`META_GREY`) | `#888888` |
+| Mutation, perturbation, error, or variant position only (`RED_PERTURB`) | `#D62728` |
+| Binary pass / fail (`PASS_GREEN` / `FAIL_MAGENTA`) | `#009E73` / `#C51B8A` |
+| Accent reserved outside all categorical palettes (`OFF_PALETTE_TEAL`) | `#2E8B8B` |
+
+Use `†` and/or diagonal hatching for distinct supervised/external baselines rather than a second hue. Keep category and focal meanings separate and place one adjacent legend per categorical palette. Center diverging colors at the semantic reference, not at the data midpoint.
+
 ## Canonical Arc palette
 
-This is the source of truth for `convey-figure` and `convey-illustration`; keep any local palette copies synchronized. Highlight a focal comparison only when the scientific claim calls for one; do not make color the only encoding of a distinction.
+The original Arc constants support `convey-illustration`, inherited figures, and legacy code. They are not the v1.6 defaults for focal comparisons, categorical palettes, signed maps, or ordinal curves. `apply_nature_style()` retains Arc primary ink for the frame and text by default.
 
 | Role | Hex |
 |---|---|
@@ -45,7 +61,9 @@ This is the source of truth for `convey-figure` and `convey-illustration`; keep 
 
 ## Publication figure package
 
-Deliver matching `<stem>.pdf`, `<stem>.eps`, and `<stem>.tsv` files; `<stem>.png` is an optional preview. Supply a legend with a bold takeaway lead-in (`Figure N | Takeaway.`) and panel-by-panel definitions of encodings, units, sample sizes, tests, uncertainty, reference lines, and abbreviations where applicable. Re-export the affected package even for a one-label edit; do not restyle it without a request.
+Default to the Nature-grade figure rules (`skills/convey-figure/references/arc-style.md`) in an `apply_nature_style()` context: closed four-spine Cartesian frame (0.6 pt), outward ticks (3 pt long, 0.6 pt wide), no grid, a 7/6/5 pt role-based type ladder, and bold lowercase sans-serif panel letters (`a, b, c`) at about 9 pt outside the top-left corners. Embeddings and structure renders are axis-free. Figure 1 opens with full-scope data and a small adjacent task schematic; Figures 2+ start with the setup. Keep identities on the figure and context in the caption.
+
+Deliver matching `<stem>.pdf`, `<stem>.eps`, and `<stem>.tsv` files, plus `<stem>.png` as the default preview (not required for package validation). Supply a legend with a bold takeaway lead-in (`Figure N | Takeaway.`) and panel-by-panel definitions of encodings, units, sample sizes, tests, uncertainty, reference lines, and abbreviations where applicable. Re-export the affected package even for a one-label edit; do not restyle it without a request.
 
 The source data is a single UTF-8, long/tidy TSV, written from the values used to construct the figure rather than recovered from pixels. Use this exact ordered header (separated by tabs): `panel, series, record, item, quantity, value, unit, note`.
 
@@ -64,8 +82,9 @@ The source data is a single UTF-8, long/tidy TSV, written from the values used t
 - Each `(panel, series)` with `summary` rows has a companion `quantity=n` row. If sample sizes vary by item, record them for the relevant items.
 - Explicit missing value: literal `value=NA` with `note=missing`, never zero, an empty value, or an imputed point shown as observed. Conceptual panel: add an explicit row with `record=schematic`, `quantity=none`, `value=NA`, `note=no numerical values`.
 - Use `record="input"` for provenance values not drawn, such as raw scores used to compute plotted differences. Record the plotted differences separately; input rows do not count toward mark coverage.
-- `--validate <stem> --panels A,B` checks that each declared panel is present. With no `--panels`, report `panel_completeness: unverified` rather than inferring completeness from TSV content.
+- `--validate <stem> --panels a,b` checks that each declared panel is present. Match the casing of the artwork, including inherited uppercase IDs. With no `--panels`, report `panel_completeness: unverified` rather than inferring completeness from TSV content.
 - Bind live Matplotlib artists to TSV record keys with `FigureBindings` and pass `bindings=...` to `export_figure()`. The report includes `mark_to_record_status` and `mark_to_record` coverage details (expected and checked records, unbound records and artists, unsupported bindings, and sample counts). `strict=True` requires complete coverage; confirmed mismatches abort export even without strict mode. `--validate` on saved files cannot establish live mark fidelity: coverage is unverified and `--strict` refuses file-only certification.
+- Use `check_layout_collisions()` on the rendered figure and `export_figure(..., strict=True, strict_layout=True)` to gate publication. Layout issues warn by default; `strict_layout=True` rejects text overlaps, spine crossings, canvas clipping, and rotated arrow glyphs reported by the check. Tight bounding boxes disable the canvas-edge check; inspect the final proof regardless, including arrow direction, label and legend clearance, and leader anchors.
 - Embed TrueType fonts in PDF rather than relying on unembedded PDF base-14 fonts; use Matplotlib Type 42 export settings and inspect the embedded font data. Inspect the rendered PDF. EPS structural validation does not establish visual equivalence. When Ghostscript and PyMuPDF are available, the exporter compares EPS and PDF renders and reports visual status and metrics; otherwise report EPS visual verification as untested. Use `--require-eps-visual` (or `require_eps_visual=True` in Python) to require the comparison.
 
 ### EPS transparency

@@ -1,6 +1,6 @@
 # Upstream design sources
 
-This ledger records what Convey adapted from pinned upstream revisions and what it left out. The skill implementations are local; no upstream executables, source trees, or example assets are vendored. The listed guidance includes adaptations, not a wholesale import. See [third-party notices](THIRD_PARTY.md) for license and notice files.
+This ledger records what Convey adapted from pinned upstream revisions and empirical design references, and what it left out. The skill implementations are local; no upstream executables, source trees, or example assets are vendored. The listed guidance includes adaptations, not a wholesale import. See [third-party notices](THIRD_PARTY.md) for license and notice files.
 
 ## K-Dense-AI/scientific-agent-skills
 
@@ -35,4 +35,8 @@ Revision [`e621df78e360098cf7175b155de732a757b997fb`](https://github.com/alstonl
 
 ## Arc Institute preprint survey
 
-Empirical reference, not vendored material. The planning survey inspected 20 preprints locally: eight rendered Figure 1/2 pages and vector/font extraction across the corpus, including STATE (Adduri), Evo 2 (Brixi), STACK (Dong), LEAF-1 (Heydari), eclair CLIP (Karimzadeh), and the tRNA CRISPRi study (Chen). The [figure style](skills/convey-figure/references/arc-style.md) and [illustration spec](skills/convey-illustration/references/diagram-spec-and-checklist.md) apply observations about narrative panel order, pastel schematic containers, focal-vs-baseline hierarchy, fine strokes, sans-serif labels and bold legend lead-ins. The [canonical palette](docs/contracts.md#canonical-arc-palette) is a v1 design choice, not a record of every observed color. No preprint artwork, text, data, or font files were copied; this entry grants no license to those materials.
+Empirical reference, not vendored material. The planning survey inspected 20 preprints locally: eight rendered Figure 1/2 pages and vector/font extraction across the corpus, including STATE (Adduri), Evo 2 (Brixi), STACK (Dong), LEAF-1 (Heydari), eclair CLIP (Karimzadeh), and the tRNA CRISPRi study (Chen). Convey's original figure guidance and the [illustration spec](skills/convey-illustration/references/diagram-spec-and-checklist.md) applied observations about narrative panel order, pastel schematic containers, focal-vs-baseline hierarchy, fine strokes, sans-serif labels and bold legend lead-ins. The [original Arc palette](docs/contracts.md#canonical-arc-palette) is a v1 design choice, not a record of every observed color. No preprint artwork, text, data, or font files were copied; this entry grants no license to those materials.
+
+## Evo 2 / Nature-grade figure design survey
+
+Empirical design reference for the [v1.6 figure rulebook](skills/convey-figure/references/arc-style.md). The supplied survey examined high-resolution crops of 152 panels across 17 figures in Brixi, G. et al., “Genome modelling and design across all domains of life with Evo 2,” *Nature* **652**, 1349 (2026), [doi:10.1038/s41586-026-10176-5](https://doi.org/10.1038/s41586-026-10176-5). Convey translates the observations into local rules for color identity, typography, chart forms, panel composition, and narrative review. No third-party code, figure artwork, or survey assets are vendored.

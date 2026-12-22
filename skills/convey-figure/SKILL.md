@@ -29,20 +29,23 @@ compatibility: Python >=3.10, Matplotlib >=3.10 (3.11+ recommended), PyMuPDF opt
 1. Write the claim before choosing panels. Select the comparisons, baselines,
    denominators, and uncertainty needed to judge it. Show relevant contrary or
    null results; don't let panel selection or axis limits hide them.
-2. Inherit the target style before falling back to [Arc style](references/arc-style.md).
-   Highlight the focal method only for a focal comparison; otherwise use colors
-   of comparable emphasis. Apply the [encoding checks](references/encodings.md)
-   before styling.
-3. Require a core claim you can state in one sentence for every panel. Prefer
-   fewer, sharper panels; propose cuts to redundant panels instead of padding.
-   In existing work, offer cuts; don't remove requested panels without approval.
-   Align comparable axes, scales, and category order; use reading order and bold
-   letters flush top-left. Draw any setup schematic in Matplotlib as panel A for
-   native PDF and EPS composition.
-4. Start the legend **Figure N | Takeaway.** Then define each panel's marks,
-   encodings, and units, and name the sample size (`n` and its unit of
-   replication), tests, uncertainty, reference lines, and abbreviations where
-   applicable. A legend-only request doesn't require redesigning the figure.
+2. Apply the [encoding checks](references/encodings.md), then the inherited
+   style or [Nature-grade defaults](references/arc-style.md). For a focal
+   comparison, thread one accent (`#3B6FA0`) across the figure; use neutral grey
+   for competitors (`#B8B8B8`–`#D0D0D0`, stepped from `#767676` for multiple
+   baselines). Align comparable scales and category order. Use a closed box,
+   outward ticks, no grid, and the 7/6/5 pt type ladder. Put bold lowercase
+   `a b c` outside the top-left corners.
+3. Use one message per figure. Figure 1 opens with full-scope hero data in
+   `a` (axis-free for an embedding, with a cluster zoom for a hero scatter)
+   and a small adjacent task schematic in `b`. Figures 2+ put the setup
+   first. Draw schematic panels in Matplotlib for native PDF and EPS export.
+   Propose cuts to redundant panels; never remove requested panels without approval.
+4. Name every distinct mark on the figure. Use takeaway titles; key shared
+   series once and use at most one upright goodness cue per row. Put context,
+   not identity, in the caption. Start it **Figure N | Takeaway.**, then define each panel's
+   encodings, units, `n` and replication unit, tests, uncertainty, references,
+   and abbreviations as applicable. A legend-only request needs no redesign.
 
 ## Variants / picker mode
 
@@ -57,27 +60,33 @@ compatibility: Python >=3.10, Matplotlib >=3.10 (3.11+ recommended), PyMuPDF opt
 
 ## Default plot forms
 
-Use these defaults when scope, evidence, and accessibility allow; adapt colors to the inherited palette:
+- **Group comparisons:** show mean bars with a jittered raw strip and no
+  error bars, or a strip with a bold median tick for `n ≤ 40` per category.
+  Never use filled bars on a log value axis. With one observation per category,
+  use a lollipop. Distinguish missing from zero.
+- **Distributions:** stack rather than overlay, with shared x limits.
+- **Scaling, capacity, dose-response:** connect means with bold lines and
+  show individual runs; direct-label the right endpoints.
+- **Tables and tracks:** print values in small heatmaps; align genomic and
+  paired prediction/observation tracks on the same coordinates.
 
-- **Benchmark or method comparison:** Cleveland lollipop (dot-and-whisker), not heavy bars. Use a light stem from a meaningful baseline, mean dot with 95% CI, focal blue and slate baselines, and right-aligned numeric labels. Disclose dataset-level exceptions.
-- **Group distributions and replicates:** open strip of hollow or pastel-filled outlined observations, with an offset mean dot and thick 95% CI bar. Reserve boxes or violins for claims about distribution shape.
-- **Ordered scaling, capacity, or dose-response:** use the sequential teal-to-navy ramp with direct end-of-curve labels instead of a detached legend.
-- **Differential or screen discovery:** Arc volcano with a muted background cloud, blue down and orange up hits with white halos, dashed effect and FDR thresholds, and non-overlapping leader-line callouts for top hits.
-
-Use only supported estimates, intervals, and thresholds; see [Arc style](references/arc-style.md#plot-archetypes) for colors and layout details.
-See [extended archetype recipes](references/arc-style.md#extended-archetype-recipes) for single-cell, survival, sensitivity, locus/motif, and matrix/pseudotime panels.
+Use estimates, intervals, and thresholds supported by the analysis. See the
+[plot archetypes](references/arc-style.md#4-plot-archetypes) and [extended
+recipes](references/arc-style.md#extended-archetype-recipes) for method,
+clinical, genomic, single-cell, and matrix panels.
 
 ## Export and inspect
 
-- With the skill's `scripts/` on the Python import path, build in the inherited
-  style or use `arc_style_context()` from [arc_style.py](scripts/arc_style.py)
-  for Arc defaults. Call `export_figure(fig, stem, rows, declared_panels)` from
-  [export_figure.py](scripts/export_figure.py).
-  Deliver matching PDF, EPS, and UTF-8 TSV plus the PNG preview by default.
-  Build `rows` from the same values as the figure, not pixels. See the export
-  script's docstring for the schema and `python scripts/export_figure.py --validate
-  <stem> --panels A,B` for checking an existing package.
-- Use `FigureBindings` with `strict=True` to require verified mark-to-record coverage; Ghostscript and PyMuPDF enable optional EPS–PDF visual diffing.
+- With the skill's `scripts/` on the Python import path, build and export in
+  the inherited style or inside `apply_nature_style()` from
+  [arc_style.py](scripts/arc_style.py). Bind live marks to the source rows with
+  `FigureBindings` and call `export_figure(fig, stem, rows, declared_panels,
+  bindings=bindings, strict=True, strict_layout=True)` from
+  [export_figure.py](scripts/export_figure.py). Deliver matching PDF, EPS, and
+  UTF-8 TSV plus a PNG preview by default. Build `rows` from the plotted values,
+  not pixels. To check a saved package, use `python scripts/export_figure.py
+  --validate <stem> --panels a,b` with the displayed panel IDs; saved files alone
+  cannot establish live mark-to-record coverage.
 - Default to opaque colors and use `tint()` for opaque pastels. If transparency
   is scientifically essential, deliver a PDF with alpha plus an opaque EPS
   equivalent, or rasterize the affected whole axes together in EPS and disclose
@@ -85,10 +94,12 @@ See [extended archetype recipes](references/arc-style.md#extended-archetype-reci
   backdrop. The standard exporter rejects partial alpha but allows unpainted
   fills and strokes. For raster layers, flatten image alpha against the intended
   backdrop rather than assuming EPS will preserve the mask.
-- Inspect the **rendered PDF PNG** at delivery size: check panel bounds, labels,
-  units, marks, and text legibility. Use PyMuPDF for PDF rendering and font
-  verification, or inspect a PNG rendered from the PDF by another verified
-  renderer. EPS structure is not visual equivalence: report EPS visual status
-  as **untested** unless you rendered and inspected the EPS with a working renderer.
+- Use `check_layout_collisions()` and inspect the **rendered PDF** at delivery
+  size (§11 of the [rulebook](references/arc-style.md#11-render-verify-then-deliver)).
+  Fix collisions, spine crossings, clipped labels, or incorrect arrow/leader
+  direction; rerender. Check units, marks, typography, and embedded fonts.
+  Use PyMuPDF or another verified PDF renderer for inspection. Ghostscript and
+  PyMuPDF enable EPS–PDF visual comparison; report EPS visuals as **untested**
+  unless the EPS was rendered and inspected.
 - For a small relabel or tweak, preserve the design, scales, and untouched
   content. Re-export the affected package and inspect the changed area in context.
