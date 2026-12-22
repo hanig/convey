@@ -20,6 +20,8 @@ BOUNDARY = re.compile(
 PARENT_PATH = re.compile(r"(?<![\w.])\.\.[/\\]")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 STANCE = "## Stance"
+# Owner-approved, consolidated v1.6 Nature-grade figure rulebook replacement.
+SKILL_MARKDOWN_BYTE_BUDGET = 73_472
 
 
 def stance_locations(lines: list[str]) -> list[int]:
@@ -120,29 +122,33 @@ def test_arc_palette_hex_literals_stay_in_sync():
     contracts = (ROOT / "docs/contracts.md").read_text(encoding="utf-8")
     canonical = {color.upper() for color in hex_color.findall(contracts)}
     palette = ast.parse((figure / "scripts/arc_style.py").read_text(encoding="utf-8"))
-    names = {"ARC_PALETTE", "ARC_PASTELS", "ARC_SEQUENTIAL_TEAL_NAVY"}
-    values = {
+    names = {"ARC_PALETTE", "ARC_PASTELS", "ARC_SEQUENTIAL_TEAL_NAVY", "NATURE_PALETTE"}
+    assignments = {
         target.id: statement.value
         for statement in palette.body if isinstance(statement, ast.Assign)
-        for target in statement.targets if isinstance(target, ast.Name) and target.id in names
+        for target in statement.targets if isinstance(target, ast.Name)
     }
-    assert values.keys() == names
+    values = [assignments[name] for name in sorted(names)]
+    # NATURE_PALETTE uses named module-level swatches rather than inline literals.
+    swatches = {node.id for value in values for node in ast.walk(value) if isinstance(node, ast.Name)}
+    values.extend(assignments[name] for name in sorted(swatches))
     code_colors = {
-        node.value.upper() for value in values.values() for node in ast.walk(value)
+        node.value.upper() for value in values for node in ast.walk(value)
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
         and hex_color.fullmatch(node.value)
     }
+    assert code_colors <= canonical, f"Palette colors missing from docs/contracts.md: {sorted(code_colors - canonical)}"
     for path in (figure / "references/arc-style.md", figure / "SKILL.md"):
         colors = {color.upper() for color in hex_color.findall(path.read_text(encoding="utf-8"))}
         assert colors <= canonical, f"{path}: missing from docs/contracts.md: {sorted(colors - canonical)}"
         assert colors <= code_colors, f"{path}: missing from arc_style.py: {sorted(colors - code_colors)}"
 
 
-def test_skill_markdown_stays_within_v14_byte_budget():
-    skills = ROOT / "skills"
-    paths = [*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md")]
-    total = sum(path.stat().st_size for path in paths)
-    assert total <= 49_654, f"Skill Markdown uses {total:,} bytes; v1.4 ceiling is 49,654"
+def test_skill_markdown_stays_within_byte_budget():
+    total = sum(path.stat().st_size for path in (ROOT / "skills").rglob("*.md") if path.is_file())
+    assert total <= SKILL_MARKDOWN_BYTE_BUDGET, (
+        f"Skill Markdown uses {total:,} bytes; v1.6 ceiling is {SKILL_MARKDOWN_BYTE_BUDGET:,}"
+    )
 
 
 def skill_section(skill: str, heading: str) -> str:

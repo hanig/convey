@@ -87,14 +87,27 @@ def figure_package(stem, *, preview=True):
 
 
 def test_arc_palettes_match_contract():
-    rows_by_role = {}
+    def palette_rows(text, heading):
+        _, match, section = text.partition(f"\n## {heading}\n")
+        assert match, f"Missing palette section: {heading}"
+        for line in section.split("\n## ", 1)[0].splitlines():
+            if line.startswith("|") and (values := re.findall(r"`(#[0-9A-F]{6})`", line)):
+                yield line.split("|")[1].strip(), tuple(values)
+
+    def nature_swatches(rows):
+        swatches = {}
+        for role, values in rows:
+            names = re.findall(r"`([A-Z_]+)`", role)
+            for name, value in zip(names, values, strict=True):
+                assert swatches.setdefault(name.lower(), value) == value
+        return swatches
+
     contract = (ROOT / "docs/contracts.md").read_text(encoding="utf-8")
-    palette_section = contract.split("## Canonical Arc palette", 1)[1].split("\n## ", 1)[0]
     style = (SKILL / "references/arc-style.md").read_text(encoding="utf-8")
-    for line in palette_section.splitlines():
-        if values := re.findall(r"`(#[0-9A-F]{6})`", line):
-            rows_by_role[line.split("|")[1].strip()] = tuple(values)
-            assert line in style
+    assert nature_swatches(palette_rows(contract, "Nature publication figure palette")) == arc.NATURE_PALETTE
+    assert nature_swatches(palette_rows(style, "§1 Identity colors")) == arc.NATURE_PALETTE
+
+    rows_by_role = dict(palette_rows(contract, "Canonical Arc palette"))
     assert arc.ARC_SEQUENTIAL_TEAL_NAVY == rows_by_role.pop("Sequential teal-to-navy ramp")
     measured = {}
     for role, values in rows_by_role.items():
@@ -106,9 +119,6 @@ def test_arc_palettes_match_contract():
         role.lower().replace("-", "_").replace(" ", "_"): values if len(values) > 1 else values[0]
         for role, values in rows_by_role.items() if not role.startswith("Pastel schematic container")
     }
-    new_colors = {"slate_baseline": "#475569", "cloud_grey": "#CBD5E1"}
-    for key, value in new_colors.items():
-        assert palette.setdefault(key, value) == value
     assert arc.ARC_PALETTE == palette
 
 
@@ -117,7 +127,7 @@ def test_arc_palettes_match_contract():
     [
         ("umap", "1:1", "centroid", "area", "20/50/80%", "colorbar"),
         ("steps-post", "number at risk", "cox", "hr = 1.0", "hr (95% ci)"),
-        ("sensitivity", "arc_sequential_teal_navy", "cell", "4.5:1"),
+        ("sensitivity", "blues", "cividis", "cell", "4.5:1"),
         ("clip", "exon/intron/utr", "shannon", "vector glyphs", "bits"),
         ("off-diagonal", "pseudotime", "diverging", "module strip"),
     ],
