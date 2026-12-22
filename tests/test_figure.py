@@ -144,21 +144,37 @@ def test_tint_is_opaque_and_bounded():
             arc.tint("#00589D", invalid)
 
 
-def test_arc_context_and_helpers_are_local():
+@pytest.mark.parametrize("context", [arc.apply_nature_style, arc.arc_style_context])
+def test_arc_context_and_helpers_are_local(context):
     previous = mpl.rcParams.copy()
-    with arc.arc_style_context():
-        assert mpl.rcParams["pdf.fonttype"] == mpl.rcParams["ps.fonttype"] == 42
-        assert not mpl.rcParams["pdf.use14corefonts"]
-        assert not mpl.rcParams["ps.useafm"]
-        assert mpl.rcParams["font.family"] == ["sans-serif"]
+    with context():
+        for key, expected in {
+            "pdf.fonttype": 42, "ps.fonttype": 42, "pdf.use14corefonts": False,
+            "ps.useafm": False, "text.usetex": False, "font.family": ["sans-serif"],
+            "font.size": 7, "axes.labelsize": 7, "axes.titlesize": 7, "axes.titleweight": "normal",
+            "legend.fontsize": 6, "xtick.labelsize": 5, "ytick.labelsize": 5,
+            "axes.xmargin": 0.04, "axes.ymargin": 0.04, "axes.grid": False,
+            "savefig.facecolor": "white", "savefig.transparent": False,
+            "legend.frameon": False, "legend.framealpha": 1,
+        }.items():
+            assert mpl.rcParams[key] == expected
         fig, ax = plt.subplots()
         assert fig.patch.get_facecolor() == ax.patch.get_facecolor() == (1, 1, 1, 1)
-        assert all(not ax.spines[side].get_visible() for side in ("top", "right"))
-        ax.spines["top"].set_visible(True)
+        assert all(spine.get_visible() and spine.get_linewidth() == 0.6 for spine in ax.spines.values())
+        for axis in (ax.xaxis, ax.yaxis):
+            tick = axis.get_major_ticks()[0].tick1line
+            assert tick.get_markersize() == 3 and tick.get_markeredgewidth() == 0.6
         arc.despine(ax)
-        assert not ax.spines["top"].get_visible()
-        assert ax.spines["left"].get_linewidth() == 0.65
+        assert all(not ax.spines[side].get_visible() for side in ("top", "right"))
+        ax.grid(True, which="both")
+        arc.closed_box(ax, lw=0.8)
+        assert all(spine.get_visible() and spine.get_linewidth() == 0.8 for spine in ax.spines.values())
+        assert all(spine.get_edgecolor() == mpl.colors.to_rgba(arc.ARC_PALETTE["primary_ink"])
+                   for spine in ax.spines.values())
+        assert not any(line.get_visible() for line in ax.get_xgridlines() + ax.get_ygridlines())
         assert ax.xaxis.get_tick_params()["direction"] == ax.yaxis.get_tick_params()["direction"] == "out"
+        assert not ax.xaxis.get_major_ticks()[0].tick2line.get_visible()
+        assert not ax.yaxis.get_major_ticks()[0].tick2line.get_visible()
         label = arc.add_panel_label(ax, "B")
         assert label.get_text() == "B"
         assert label.get_fontweight() == "bold" and label.get_ha() == "left" and label.xy == (0, 1)
@@ -1092,8 +1108,227 @@ def test_packaged_figure_rebuild_passes_strict_coverage(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")
     source = ROOT / "examples/figure/make_figure1.py"
-    report = runpy.run_path(str(source))["main"](tmp_path / "figure1")["mark_to_record"]
+    result = runpy.run_path(str(source))["main"](tmp_path / "figure1")
+    assert result["layout_check"]["status"] == "passed"
+    report = result["mark_to_record"]
     assert report["status"] == "passed"
     assert report["expected"] == report["bound"] == report["checked"] == 20
     assert report["mismatched"] == 0
     assert report["counts_expected"] == report["counts_checked"] == 4
+    assert (tmp_path / "figure1.tsv").read_bytes() == source.with_name("figure1.tsv").read_bytes()
+
+
+def test_nature_palette_and_label_helpers_export_opaque(tmp_path):
+    expected = {"accent": "#3B6FA0", "grey": "#B8B8B8", "grey_light": "#D0D0D0",
+                "grey_dark": "#767676", "meta_grey": "#888888", "red_perturb": "#D62728",
+                "pass_green": "#009E73", "fail_magenta": "#C51B8A", "off_palette_teal": "#2E8B8B"}
+    assert arc.NATURE_PALETTE == expected
+    assert all(getattr(arc, name.upper()) == color for name, color in expected.items())
+    assert arc.ours_vs_grey_palette(0) == (arc.ACCENT, [])
+    assert arc.ours_vs_grey_palette(1) == (arc.ACCENT, [arc.GREY])
+    assert arc.ours_vs_grey_palette(3) == (arc.ACCENT, [arc.GREY_DARK, "#A3A3A3", arc.GREY_LIGHT])
+    custom = arc.ours_vs_grey_palette(3, accent=arc.OFF_PALETTE_TEAL, dark="#303030", light="#A0A0A0")
+    assert custom == (arc.OFF_PALETTE_TEAL, ["#303030", "#686868", "#A0A0A0"])
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots(figsize=(4, 3))
+        fig.subplots_adjust(left=0.17, right=0.9, top=0.8, bottom=0.17)
+        arc.closed_box(ax)
+        ax.set(xticks=[], yticks=[])
+        letter = arc.panel_letter(ax, " (B.) ")
+        assert (letter.get_text(), letter.get_fontsize(), letter.get_fontweight()) == ("b", 9, "bold")
+        identity, metadata = arc.two_tier_label("Semantic color key", "Publication figure style")
+        assert (identity, metadata) == ("Semantic color key", "Publication figure style")
+        ax.text(.08, .91, identity, transform=ax.transAxes, fontsize=7)
+        ax.text(.08, .82, metadata, transform=ax.transAxes, fontsize=6, color=arc.META_GREY)
+        for i, (name, color) in enumerate(expected.items()):
+            column, line = divmod(i, 5)
+            ax.add_patch(Rectangle((.08 + .48 * column, .66 - .13 * line), .07, .08, facecolor=color))
+            ax.text(.18 + .48 * column, .70 - .13 * line, name.replace("_", " "), fontsize=6, va="center")
+        bindings = export.FigureBindings()
+        bindings.mark_schematic_axes(ax)
+        report = export.export_figure(fig, tmp_path / "colors", [schematic()], "A", render_png=False,
+                                      bindings=bindings, strict=True, strict_layout=True)
+    assert report["eps_structure"].startswith("passed")
+    assert report["layout_check"]["status"] == "passed"
+
+
+@pytest.mark.parametrize("direction,location,glyph", [
+    ("up", "left", "↑"), ("down", "bottom", "↓"),
+    ("left", "top-left", "←"), ("right", "top-right", "→"),
+])
+def test_goodness_arrow_is_upright_and_in_the_margin(tmp_path, direction, location, glyph):
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots(figsize=(4, 3))
+        fig.subplots_adjust(left=.35, right=.9, top=.82, bottom=.30)
+        ax.set(xlabel="Dose (mg)", ylabel="Response (mV)")
+        arrow = arc.goodness_arrow(ax, "better", direction=direction, location=location)
+        assert arrow.get_text() == f"{glyph} better"
+        assert arrow.get_rotation() == 0 and arrow.get_fontsize() == 6
+        report = export.export_figure(fig, tmp_path / "cue", [schematic()], "A", render_png=False,
+                                      bindings=export.FigureBindings(), strict=True, strict_layout=True)
+        r = fig.canvas.get_renderer()
+        box = arrow.get_window_extent(r)
+        if location == "left":
+            assert box.x1 < min(ax.bbox.x0, ax.yaxis.get_tightbbox(r).x0)
+        elif location == "bottom":
+            assert box.y1 < min(ax.bbox.y0, ax.xaxis.get_tightbbox(r).y0)
+        else:
+            assert box.y0 > ax.bbox.y1
+    assert report["eps_structure"].startswith("passed")
+    assert report["layout_check"]["rotated_arrows"] == []
+
+
+@pytest.mark.parametrize("horizontal", [False, True], ids=["vertical", "horizontal"])
+@pytest.mark.parametrize("with_bars", [False, True], ids=["strip", "bar-with-strip"])
+def test_group_helpers_export_opaque_bound_observations(tmp_path, horizontal, with_bars):
+    values = ((-1, 1), (1, 2, 5), (2, 4))
+    categories = ("Zero", "Focal", "Baseline")
+    dimension = "x" if horizontal else "y"
+    value_index = 0 if horizontal else 1
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots(figsize=(4, 3))
+        if with_bars:
+            artists = arc.bar_with_strip(ax, categories, values, ours_index=1, show_median=True,
+                                         horizontal=horizontal, seed=42)
+            assert set(artists) == {"bars", "strips", "medians", "zero_marks", "colors"}
+            assert artists["bars"].errorbar is None
+            assert len(artists["zero_marks"]) == 1
+            assert tuple(artists["zero_marks"][0].get_offsets()[0]) == (0, 0)
+        else:
+            artists = arc.strip_with_median(ax, categories, values, ours_index=1,
+                                            horizontal=horizontal, seed=42)
+            assert set(artists) == {"strips", "medians", "colors"}
+            assert len(ax.patches) == 0
+        assert artists["colors"] == [arc.GREY_DARK, arc.ACCENT, arc.GREY_LIGHT]
+        label_axis = ax.yaxis if horizontal else ax.xaxis
+        assert [text.get_text() for text in label_axis.get_ticklabels()] == list(categories)
+        bindings, rows = export.FigureBindings(), []
+        for i, (name, group) in enumerate(zip(categories, values)):
+            strip, median = artists["strips"][i], artists["medians"][i]
+            positions = strip.get_offsets()
+            np.testing.assert_array_equal(positions[:, value_index], group)
+            assert (abs(positions[:, 1 - value_index] - i) <= .14).all()
+            assert (strip.get_facecolors()[:, 3] == 1).all() and (strip.get_edgecolors()[:, 3] == 1).all()
+            assert len(median.get_segments()) == 1
+            np.testing.assert_array_equal(median.get_segments()[0][:, value_index], np.median(group))
+            ids = [str(j) for j in range(len(group))]
+            rows.extend(row(panel="A", series=name, record="observation", item=item, quantity=dimension,
+                            value=value) for item, value in zip(ids, group))
+            bindings.bind(strip, panel="A", series=name, items=ids, quantity=dimension, axis=dimension)
+            rows.extend([row(panel="A", series=name, quantity="median", value=np.median(group)),
+                         row(panel="A", series=name, quantity="n", value=len(group))])
+            bindings.bind(median, panel="A", series=name, items="dataset", quantity="median", record="summary",
+                          axis=f"segments_{dimension}")
+            bindings.bind_count(panel="A", series=name, item="dataset", quantity=dimension)
+            if with_bars:
+                bar = artists["bars"][i]
+                mean_axis = "width" if horizontal else "height"
+                assert getattr(bar, f"get_{mean_axis}")() == pytest.approx(np.mean(group))
+                assert bar.get_facecolor() == mpl.colors.to_rgba(artists["colors"][i])
+                assert tuple(median.get_colors()[0]) == (1, 1, 1, 1)
+                rows.append(row(panel="A", series=name, quantity="mean", value=np.mean(group)))
+                if i == 0:
+                    bindings.mark_decorative(bar)
+                    bar, mean_axis = artists["zero_marks"][0], dimension
+                bindings.bind(bar, panel="A", series=name, items="dataset", quantity="mean", record="summary",
+                              axis=mean_axis)
+        report = export.export_figure(fig, tmp_path / "groups", rows, "A", render_png=False,
+                                      bindings=bindings, strict=True, strict_layout=True)
+    assert report["eps_structure"].startswith("passed")
+    assert report["mark_to_record"]["counts_checked"] == len(categories)
+
+
+@pytest.mark.parametrize("inverted", [False, True])
+def test_end_of_line_labels_repel_rendered_boxes_and_export(tmp_path, inverted):
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots(figsize=(3, 2))
+        fig.subplots_adjust(right=.63)
+        ax.set(yscale="log", ylim=(10, 1) if inverted else (1, 10))
+        endpoints = [(9.98, "Reference", arc.GREY_DARK),
+                     (9.99, "Focal\nmethod", arc.ACCENT), (9.999, "Alternative", arc.OFF_PALETTE_TEAL)]
+        labels = arc.end_of_line_labels(ax, endpoints, min_gap_frac=.02)
+        assert [label.get_text() for label in labels] == [text for _, text, _ in endpoints]
+        assert all(label.get_position()[0] > 1 and label.get_fontsize() == 6 for label in labels)
+        report = export.export_figure(fig, tmp_path / "curves", [schematic()], "A", render_png=False,
+                                      bindings=export.FigureBindings(), strict=True, strict_layout=True)
+        ascending = [label.get_position()[1] for label in labels]
+        assert ascending == sorted(ascending, reverse=inverted)
+    assert report["eps_structure"].startswith("passed")
+    assert report["layout_check"]["status"] == "passed"
+
+
+def test_layout_reports_each_collision_kind_and_blocks_strict_export(tmp_path):
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots()
+        ax.text(.5, .5, "First label", transform=ax.transAxes)
+        ax.text(.5, .5, "Second label", transform=ax.transAxes)
+        ax.text(1, .65, "Spine crossing", ha="center", va="center", transform=ax.transAxes)
+        ax.set_ylabel("↑ Accuracy")
+        fig.text(1, .75, "Off canvas")
+        report = export.check_layout_collisions(fig)
+        assert report == {"status": "failed",
+                          "text_overlaps": [{"text": "First label", "other_text": "Second label"}],
+                          "spine_crossings": [{"text": "Spine crossing", "axes": 1, "spine": "right"}],
+                          "canvas_clips": [{"text": "Off canvas", "edges": ["right"]}],
+                          "rotated_arrows": [{"text": "↑ Accuracy", "rotation": 90}]}
+        stem = tmp_path / "blocked"
+        args = (fig, stem, [schematic()], "A")
+        options = {"bindings": export.FigureBindings(), "render_png": False, "strict": True}
+        with pytest.raises(ValueError, match=r"text_overlaps=1, spine_crossings=1, canvas_clips=1, rotated_arrows=1") as error:
+            export.export_figure(*args, **options, strict_layout=True)
+        assert all(label in str(error.value) for label in ("First label", "Second label", "Spine crossing",
+                                                           "Off canvas", "↑ Accuracy"))
+        assert not list(tmp_path.iterdir())
+        with pytest.warns(RuntimeWarning, match="rotated_arrows=1.*↑ Accuracy"):
+            assert export.export_figure(*args, **options)["layout_check"] == report
+        assert stem.with_suffix(".eps").is_file()
+
+
+def test_layout_respects_tight_export_but_still_blocks_rotated_arrows(tmp_path, monkeypatch):
+    # This one-label crop tests the layout exemption, not the EPS raster comparator.
+    monkeypatch.setenv("PATH", str(tmp_path))
+    fig = plt.figure()
+    label = fig.text(1.01, .55, "Outside nominal canvas")
+    assert export.check_layout_collisions(fig)["canvas_clips"]
+    assert export.check_layout_collisions(fig, bbox_inches=Bbox.from_extents(0, 0, 4, 3))["canvas_clips"]
+    args = (fig, tmp_path / "tight", [schematic()], "A")
+    assert export.export_figure(*args, render_png=False, bbox_inches="tight", strict_layout=True,
+                                bindings=export.FigureBindings(), strict=True)["layout_check"]["status"] == "passed"
+    with mpl.rc_context({"savefig.bbox": "tight"}):
+        assert export.check_layout_collisions(fig)["canvas_clips"] == []
+    label.set(text="▼ Lower", rotation=15)
+    report = export.check_layout_collisions(fig, bbox_inches="tight")
+    assert report["canvas_clips"] == []
+    assert report["rotated_arrows"] == [{"text": "▼ Lower", "rotation": 15}]
+
+
+def test_layout_includes_drawn_ticks_and_excludes_hidden_text_and_leaders():
+    with arc.apply_nature_style():
+        fig, ax = plt.subplots(figsize=(4, 3))
+        ax.set_xticks([.4, .41, 10], ["Tick one", "Tick two", "Outside view"])
+        ax.set_xlim(0, 1)
+        ax.annotate("Leader label", xy=(1.1, .8), xycoords="axes fraction",
+                    xytext=(.3, .8), textcoords="axes fraction", annotation_clip=False,
+                    arrowprops={"arrowstyle": "-"})
+        ax.annotate("Clipped anchor", xy=(2, .5), xytext=(.5, .5), annotation_clip=True)
+        fig.text(.5, .5, " ", rotation=90)
+        fig.text(1.2, .5, "↑ Invisible", rotation=90, visible=False)
+        fig.text(1.2, .5, "↑ Unpainted", rotation=90, alpha=0)
+        report = export.check_layout_collisions(fig)
+        assert report["text_overlaps"] == [{"text": "Tick one", "other_text": "Tick two"}]
+        assert report["spine_crossings"] == report["canvas_clips"] == report["rotated_arrows"] == []
+        ax.spines["right"].set_visible(False)
+        ax.text(1, .5, "Hidden spine", ha="center", transform=ax.transAxes)
+        assert not export.check_layout_collisions(fig)["spine_crossings"]
+        ax.set_axis_off()
+        assert export.check_layout_collisions(fig)["status"] == "passed"
+
+
+def test_layout_works_on_a_bare_figure_and_restores_its_canvas():
+    from matplotlib.figure import Figure
+
+    fig = Figure()
+    canvas = fig.canvas
+    fig.text(.5, .5, "A centered label", ha="center", va="center")
+    assert export.check_layout_collisions(fig)["status"] == "passed"
+    assert fig.canvas is canvas

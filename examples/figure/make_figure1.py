@@ -13,13 +13,13 @@ from matplotlib import pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills/convey-figure/scripts"))
-from arc_style import ARC_PALETTE, ARC_PASTELS, add_panel_label, arc_style_context
+from arc_style import ACCENT, ARC_PALETTE, ARC_PASTELS, GREY_DARK, META_GREY, apply_nature_style, closed_box, panel_letter
 from export_figure import FigureBindings, export_figure
 
 # Each tile contributes one water-uptake reading (%) and one bend-strength reading (MPa).
 GROUPS = (
-    ("Fast", ARC_PALETTE["muted_baselines"][0], "s", ((3.2, 33), (3.6, 34), (3.8, 36), (4.2, 37))),
-    ("Slow", ARC_PALETTE["focal_blue"][0], "o", ((2.1, 39), (2.4, 41), (2.6, 43), (2.9, 45))),
+    ("Fast", GREY_DARK, "s", ((3.2, 33), (3.6, 34), (3.8, 36), (4.2, 37))),
+    ("Slow", ACCENT, "o", ((2.1, 39), (2.4, 41), (2.6, 43), (2.9, 45))),
 )
 
 
@@ -66,6 +66,7 @@ def plot_measurement(ax, panel, index, unit, ylabel, ymax, ticks, bindings):
     ax.set(xlim=(-.45, 1.45), ylim=(0, ymax), ylabel=ylabel, yticks=ticks,
            xticks=range(len(GROUPS)), xticklabels=[group[0] for group in GROUPS])
     ax.set_xlabel("Cure condition")
+    closed_box(ax)
     return rows
 
 
@@ -74,13 +75,13 @@ def main(stem=None):
         stem = Path(__file__).resolve().with_name("figure1")
     os.environ.setdefault("SOURCE_DATE_EPOCH", "0")  # Stable export timestamp.
     # Use Matplotlib's redistributable sans-serif, independent of system fonts.
-    with arc_style_context(), matplotlib.rc_context({"font.family": "DejaVu Sans"}):
+    with apply_nature_style(), matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
         fig, (a, b, c) = plt.subplots(1, 3, figsize=(7, 2.53))
-        fig.subplots_adjust(left=.06, right=.98, bottom=.25, top=.82, wspace=.61)
-        fig.text(.06, .96, "SYNTHETIC DATA  /  CERAMIC TILE CURE", va="top", fontsize=7,
-                 fontweight="bold", color=ARC_PALETTE["focal_blue"][0])
-        for label, ax in zip("ABC", (a, b, c)):
-            add_panel_label(ax, label)
+        fig.subplots_adjust(left=.06, right=.98, bottom=.25, top=.80, wspace=.61)
+        fig.text(.06, .96, "Ceramic tile cure (synthetic data)", va="top", color=ACCENT)
+        fig.text(.06, .91, "Four tiles per cure condition", va="top", fontsize=6, color=META_GREY)
+        for label, ax in zip("abc", (a, b, c)):
+            panel_letter(ax, label)
         workflow(a)
         rows = [row("A", "workflow", "schematic", "tile-assay", "none", "NA",
                     note="no numerical values")]
@@ -89,7 +90,8 @@ def main(stem=None):
         rows += plot_measurement(b, "B", 0, "%", "Water uptake (%)", 5, range(6), bindings)
         rows += plot_measurement(c, "C", 1, "MPa", "Bend strength (MPa)", 50, range(0, 51, 10), bindings)
         try:
-            return export_figure(fig, stem, rows, ("A", "B", "C"), bindings=bindings, strict=True)
+            return export_figure(fig, stem, rows, ("A", "B", "C"), bindings=bindings,
+                                 strict=True, strict_layout=True)
         finally:
             plt.close(fig)
 
