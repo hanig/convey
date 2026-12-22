@@ -895,13 +895,120 @@ def validate_package(stem, declared_panels=None, *, require_eps_visual=False, st
     return _validate_package(paths, panels, coverage, require_eps_visual=require_eps_visual)
 
 
+def check_layout_collisions(fig, *, bbox_inches=None):
+    """Check rendered text for label collisions, spine crossings, clipping and rotated arrows.
+
+    Issue records contain the offending text verbatim. A tight export can
+    expand its canvas, so only the canvas-edge check is skipped for ``"tight"``.
+    """
+    import matplotlib as mpl
+    from matplotlib.axis import Axis
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.colors import to_rgba
+    from matplotlib.text import Annotation, Text
+    from matplotlib.transforms import Bbox, BboxBase
+
+    if bbox_inches is None:
+        bbox_inches = mpl.rcParams["savefig.bbox"]
+    canvas = fig.canvas
+    try:
+        # Vector-only and bare Figure canvases do not expose a live renderer.
+        if not hasattr(fig.canvas, "get_renderer"):
+            FigureCanvasAgg(fig)
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+
+        texts, spines = [], []
+
+        def fully_clipped(artist, box):
+            if not artist.get_clip_on():
+                return False
+            clip_box = artist.get_clip_box()
+            if clip_box is not None:
+                box = Bbox.intersection(box, clip_box)
+                if box is None or box.width == 0 or box.height == 0:
+                    return True
+            clip_path = artist.get_clip_path()
+            return (clip_path is not None
+                    and not clip_path.get_fully_transformed_path().intersects_bbox(box))
+
+        def collect(artist):
+            if not artist.get_visible():
+                return
+            if isinstance(artist, Text):
+                text = artist.get_text()
+                if (not text.strip() or to_rgba(artist.get_color(), artist.get_alpha())[3] == 0
+                        or (isinstance(artist, Annotation) and not artist._check_xy(renderer))):
+                    return
+                # Annotation.get_window_extent includes its leader line, not just the text.
+                box = Text.get_window_extent(artist, renderer)
+                if all(map(math.isfinite, box.extents)) and not fully_clipped(artist, box):
+                    texts.append((text, box, artist.get_rotation()))
+                return
+            if isinstance(artist, Axis):
+                if artist.axes.axison:
+                    # get_ticklabels() includes nominally visible ticks outside the view.
+                    for tick in artist._update_ticks():
+                        collect(tick.label1)
+                        collect(tick.label2)
+                    collect(artist.label)
+                    collect(artist.offsetText)
+                return
+            if hasattr(artist, "spines") and artist.axison and artist.get_frame_on():
+                axes_index = len(spines) + 1
+                spines.append([(axes_index, side, spine.get_path().transformed(spine.get_transform()))
+                               for side, spine in artist.spines.items() if spine.get_visible()])
+            for child in artist.get_children():
+                collect(child)
+
+        collect(fig)
+        edges = (bbox_inches.transformed(fig.dpi_scale_trans) if isinstance(bbox_inches, BboxBase)
+                 else fig.bbox)
+        report = {"text_overlaps": [], "spine_crossings": [], "canvas_clips": [], "rotated_arrows": []}
+        for i, (text, box, rotation) in enumerate(texts):
+            for other_text, other_box, _ in texts[i + 1:]:
+                dx = min(box.x1, other_box.x1) - max(box.x0, other_box.x0)
+                dy = min(box.y1, other_box.y1) - max(box.y0, other_box.y0)
+                if dx > 1 and dy > 1:
+                    report["text_overlaps"].append({"text": text, "other_text": other_text})
+            if box.width > 1 and box.height > 1:
+                # Use the spine path itself (no tick padding or empty corners of
+                # a curved spine's bounding box). Require >0.5 px of penetration.
+                inner = Bbox.from_extents(box.x0 + 0.5, box.y0 + 0.5, box.x1 - 0.5, box.y1 - 0.5)
+                for axes_spines in spines:
+                    for axes_index, side, path in axes_spines:
+                        if path.intersects_bbox(inner, filled=False):
+                            report["spine_crossings"].append({"text": text, "axes": axes_index, "spine": side})
+            if bbox_inches != "tight":
+                clipped = [side for side, distance in (("left", edges.x0 - box.x0),
+                           ("right", box.x1 - edges.x1), ("bottom", edges.y0 - box.y0),
+                           ("top", box.y1 - edges.y1)) if distance > 1]
+                if clipped:
+                    report["canvas_clips"].append({"text": text, "edges": clipped})
+            if rotation % 360 != 0 and any(glyph in text for glyph in "↑↓←→▲▼"):
+                report["rotated_arrows"].append({"text": text, "rotation": rotation})
+        return {"status": "failed" if any(report.values()) else "passed", **report}
+    finally:
+        if fig.canvas is not canvas:
+            fig.set_canvas(canvas)
+
+
+def _layout_issue_message(report):
+    counts = ", ".join(f"{kind}={len(issues)}" for kind, issues in report.items() if kind != "status")
+    texts = dict.fromkeys(issue[key] for kind, issues in report.items() if kind != "status"
+                         for issue in issues for key in ("text", "other_text") if key in issue)
+    return f"Figure layout check failed ({counts}): " + ", ".join(map(repr, texts))
+
+
 def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300,
-                  bindings=None, strict=False, bbox_inches=None, require_eps_visual=False):
-    """Stage, check and publish the package; return structure and fidelity checks.
+                  bindings=None, strict=False, bbox_inches=None, require_eps_visual=False,
+                  strict_layout=False):
+    """Stage, check and publish the package; return structure, fidelity and layout checks.
 
     Strict mode requires complete mark-to-record coverage. With or without
-    strict mode, a confirmed mismatch aborts publication. Individual files
-    are replaced atomically; use one exporter per stem at a time.
+    strict mode, a confirmed mismatch aborts publication. Layout problems warn
+    by default; use ``strict_layout=True`` to reject publication instead.
+    Individual files are replaced atomically; use one exporter per stem at a time.
     """
     import matplotlib as mpl
 
@@ -912,6 +1019,12 @@ def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300,
         if paths[ext].is_dir():
             raise IsADirectoryError(paths[ext])
     rasterized_axes = _reject_partial_alpha(fig)
+    layout_report = check_layout_collisions(fig, bbox_inches=bbox_inches)
+    if layout_report["status"] != "passed":
+        message = _layout_issue_message(layout_report)
+        if strict_layout:
+            raise ValueError(message)
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
     parent = paths["pdf"].parent
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent, prefix=".convey-figure-") as staging:
@@ -935,6 +1048,7 @@ def export_figure(fig, stem, rows, declared_panels, *, render_png=True, dpi=300,
         report = _validate_package(staged, panels, coverage, preview=staged["png"] if render_png else None,
                                    dpi=dpi, require_eps_visual=require_eps_visual)
         report["rasterized_axes"] = rasterized_axes
+        report["layout_check"] = layout_report
         for ext in extensions:
             os.replace(staged[ext], paths[ext])
     return report
