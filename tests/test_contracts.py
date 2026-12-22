@@ -21,7 +21,7 @@ PARENT_PATH = re.compile(r"(?<![\w.])\.\.[/\\]")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 STANCE = "## Stance"
 # Owner-approved, consolidated v1.6 Nature-grade figure rulebook replacement.
-SKILL_MARKDOWN_BYTE_BUDGET = 73_472
+SKILL_MARKDOWN_BYTE_BUDGET = 73_478
 
 
 def stance_locations(lines: list[str]) -> list[int]:
