@@ -232,19 +232,28 @@ def _plot_strips(ax, categories, groups, swatches, ours_index, jitter, seed, hor
     return strips
 
 
-def _median_ticks(ax, groups, swatches, half_width, horizontal, *, zorder):
+def _relative_luminance(color):
+    """Return the relative luminance of an sRGB color."""
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+              for c in colors.to_rgb(color)]
+    return sum(weight * channel for weight, channel in zip((0.2126, 0.7152, 0.0722), linear))
+
+
+def _median_ticks(ax, values, swatches, half_width, horizontal, *, zorder):
     draw = ax.vlines if horizontal else ax.hlines
-    return [draw(median(group), i - half_width, i + half_width, colors=color,
+    return [draw(value, i - half_width, i + half_width, colors=color,
                  linewidths=1.4, zorder=zorder)
-            for i, (group, color) in enumerate(zip(groups, swatches))]
+            for i, (value, color) in enumerate(zip(values, swatches))]
 
 
 def bar_with_strip(ax, categories, groups, *, ours_index=0, accent=ACCENT, jitter=0.14,
                    seed=0, show_median=False, bar_width=0.62, horizontal=False):
     """Plot group means as opaque bars and all observations as seeded jittered dots.
 
-    Return a bar container and category-ordered lists of strips, medians and
-    swatches. ``zero_marks`` holds dots only for groups with a near-zero mean.
+    Return a dict: ``bars`` is the bar container, ``strips`` and ``medians``
+    hold artists in category order, and ``colors`` lists the bar swatches.
+    ``medians`` is empty unless requested, and ``zero_marks`` holds dots only
+    for groups with a near-zero mean.
     """
     categories, groups, swatches = _strip_groups(categories, groups, ours_index, accent)
     averages = [mean(group) for group in groups]
@@ -253,8 +262,13 @@ def bar_with_strip(ax, categories, groups, *, ours_index=0, accent=ACCENT, jitte
     else:
         bars = ax.bar(range(len(groups)), averages, width=bar_width, color=swatches, edgecolor="none")
     strips = _plot_strips(ax, categories, groups, swatches, ours_index, jitter, seed, horizontal)
-    medians = (_median_ticks(ax, groups, ["white"] * len(groups), bar_width * 0.3, horizontal,
-                             zorder=2.5) if show_median else [])
+    medians = []
+    if show_median:
+        values = [median(group) for group in groups]
+        # A white tick vanishes on the white axes if it lies beyond the bar.
+        inks = ["white" if min(0, avg) < value < max(0, avg) and _relative_luminance(color) < 0.35
+                else ARC_PALETTE["primary_ink"] for value, avg, color in zip(values, averages, swatches)]
+        medians = _median_ticks(ax, values, inks, bar_width * 0.3, horizontal, zorder=2.5)
     zero_marks = []
     for i, (value, color) in enumerate(zip(averages, swatches)):
         if math.isclose(value, 0, abs_tol=1e-12):
@@ -270,7 +284,7 @@ def strip_with_median(ax, categories, groups, *, ours_index=0, accent=ACCENT, ji
     """Plot raw observations plus one bold median tick per category; return the artists."""
     categories, groups, swatches = _strip_groups(categories, groups, ours_index, accent)
     strips = _plot_strips(ax, categories, groups, swatches, ours_index, jitter, seed, horizontal)
-    medians = _median_ticks(ax, groups, swatches, 0.23, horizontal, zorder=4)
+    medians = _median_ticks(ax, [median(group) for group in groups], swatches, 0.23, horizontal, zorder=4)
     return {"strips": strips, "medians": medians, "colors": swatches}
 
 

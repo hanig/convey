@@ -1225,7 +1225,8 @@ def test_group_helpers_export_opaque_bound_observations(tmp_path, horizontal, wi
                 mean_axis = "width" if horizontal else "height"
                 assert getattr(bar, f"get_{mean_axis}")() == pytest.approx(np.mean(group))
                 assert bar.get_facecolor() == mpl.colors.to_rgba(artists["colors"][i])
-                assert tuple(median.get_colors()[0]) == (1, 1, 1, 1)
+                expected_color = "white" if i == 1 else arc.ARC_PALETTE["primary_ink"]
+                assert tuple(median.get_colors()[0]) == mpl.colors.to_rgba(expected_color)
                 rows.append(row(panel="A", series=name, quantity="mean", value=np.mean(group)))
                 if i == 0:
                     bindings.mark_decorative(bar)
@@ -1236,6 +1237,24 @@ def test_group_helpers_export_opaque_bound_observations(tmp_path, horizontal, wi
                                       bindings=bindings, strict=True, strict_layout=True)
     assert report["eps_structure"].startswith("passed")
     assert report["mark_to_record"]["counts_checked"] == len(categories)
+
+
+@pytest.mark.parametrize("values,fill,white", [
+    ((1, 9, 10), arc.ACCENT, False),  # Median above the mean bar.
+    ((-10, -9, -1), arc.ACCENT, False),
+    ((-1, 1), arc.ACCENT, False),
+    ((0, 0, 1), arc.ACCENT, False),   # Median at the bar's zero edge.
+    ((1, 2, 3), arc.ACCENT, False),   # Median at the bar's mean edge.
+    ((1, 2, 9), arc.GREY_LIGHT, False),
+    ((1, 2, 9), arc.ACCENT, True),
+    ((-9, -2, -1), arc.GREY_DARK, True),
+])
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_bar_median_tick_contrasts_with_the_background(values, fill, white, horizontal):
+    _, ax = plt.subplots()
+    artists = arc.bar_with_strip(ax, ["Focal"], [values], accent=fill, show_median=True, horizontal=horizontal)
+    expected = "white" if white else arc.ARC_PALETTE["primary_ink"]
+    assert tuple(artists["medians"][0].get_colors()[0]) == mpl.colors.to_rgba(expected)
 
 
 @pytest.mark.parametrize("inverted", [False, True])
@@ -1300,6 +1319,26 @@ def test_layout_respects_tight_export_but_still_blocks_rotated_arrows(tmp_path, 
     report = export.check_layout_collisions(fig, bbox_inches="tight")
     assert report["canvas_clips"] == []
     assert report["rotated_arrows"] == [{"text": "▼ Lower", "rotation": 15}]
+
+
+def test_layout_rejects_upside_down_arrow():
+    fig = plt.figure()
+    cue = fig.text(.5, .5, "↑ Accuracy")
+    assert export.check_layout_collisions(fig)["status"] == "passed"
+    cue.set_rotation(180)
+    assert export.check_layout_collisions(fig)["rotated_arrows"] == [{"text": "↑ Accuracy", "rotation": 180}]
+
+
+def test_layout_excludes_fully_clipped_text(tmp_path):
+    fig, ax = plt.subplots()
+    ax.set_xlim(0, 1)
+    label = ax.text(2, .5, "Clipped", clip_on=True)
+    assert export.check_layout_collisions(fig)["status"] == "passed"
+    result = export.export_figure(fig, tmp_path / "clipped", [schematic()], "A", render_png=False,
+                                  bindings=export.FigureBindings(), strict=True, strict_layout=True)
+    assert result["layout_check"]["status"] == "passed"
+    label.set_clip_on(False)
+    assert export.check_layout_collisions(fig)["canvas_clips"] == [{"text": "Clipped", "edges": ["right"]}]
 
 
 def test_layout_includes_drawn_ticks_and_excludes_hidden_text_and_leaders():

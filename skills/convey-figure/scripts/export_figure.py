@@ -920,6 +920,18 @@ def check_layout_collisions(fig, *, bbox_inches=None):
 
         texts, spines = [], []
 
+        def fully_clipped(artist, box):
+            if not artist.get_clip_on():
+                return False
+            clip_box = artist.get_clip_box()
+            if clip_box is not None:
+                box = Bbox.intersection(box, clip_box)
+                if box is None or box.width == 0 or box.height == 0:
+                    return True
+            clip_path = artist.get_clip_path()
+            return (clip_path is not None
+                    and not clip_path.get_fully_transformed_path().intersects_bbox(box))
+
         def collect(artist):
             if not artist.get_visible():
                 return
@@ -930,7 +942,7 @@ def check_layout_collisions(fig, *, bbox_inches=None):
                     return
                 # Annotation.get_window_extent includes its leader line, not just the text.
                 box = Text.get_window_extent(artist, renderer)
-                if all(map(math.isfinite, box.extents)):
+                if all(map(math.isfinite, box.extents)) and not fully_clipped(artist, box):
                     texts.append((text, box, artist.get_rotation()))
                 return
             if isinstance(artist, Axis):
@@ -973,7 +985,7 @@ def check_layout_collisions(fig, *, bbox_inches=None):
                            ("top", box.y1 - edges.y1)) if distance > 1]
                 if clipped:
                     report["canvas_clips"].append({"text": text, "edges": clipped})
-            if rotation % 180 != 0 and any(glyph in text for glyph in "↑↓←→▲▼"):
+            if rotation % 360 != 0 and any(glyph in text for glyph in "↑↓←→▲▼"):
                 report["rotated_arrows"].append({"text": text, "rotation": rotation})
         return {"status": "failed" if any(report.values()) else "passed", **report}
     finally:
